@@ -19,7 +19,7 @@ Install SpecSwap: Forever with the CurseForge app, or download the zip from Curs
 
 Open Options > AddOns > SpecSwap: Forever > General, turn on what you want to swap, and pick a value for each spec. Settings are saved per profile, and the Profiles page shares them between characters.
 
-* `/ssf` or `/specswapforever` opens the options.
+* `/ssf` opens the options.
 * `/ssf apply` applies the active spec's settings again, including the equipment set.
 * `/ssf status` prints what each spec swaps and which spec is active.
 

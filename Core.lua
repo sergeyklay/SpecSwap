@@ -202,7 +202,6 @@ local function PrintStatus()
 end
 
 SLASH_SPECSWAPFOREVER1 = "/ssf"
-SLASH_SPECSWAPFOREVER2 = "/specswapforever"
 SlashCmdList.SPECSWAPFOREVER = function(message)
     message = strtrim(message or ""):lower()
     if message == "apply" then
