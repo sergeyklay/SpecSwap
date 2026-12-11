@@ -19,13 +19,14 @@ Install SpecSwap: Forever with the CurseForge app, or download the zip from Curs
 
 Open Options > AddOns > SpecSwap: Forever > General, turn on what you want to swap, and pick a value for each spec. Settings are saved per profile, and the Profiles page shares them between characters.
 
-* `/specswap` opens the options.
-* `/specswap apply` applies the active spec's settings again, including the equipment set.
-* `/specswap status` prints the active spec and whether the Cooldown Manager and Personal Resource Display are shown.
+* `/ssf` opens the options.
+* `/ssf apply` applies the active spec's settings again, including the equipment set.
+* `/ssf status` prints what each spec swaps and which spec is active.
 
 ## When changes are applied
 
-* Gear is equipped only on a spec change or `/specswap apply`, never at login.
+* Gear is equipped only on a spec change or `/ssf apply`, never at login.
+* If items of an equipment set are not in your bags, for example in the bank, the chat says how many are missing.
 * A spec change during combat is applied when combat ends.
 * The Edit Mode layout is not switched while Edit Mode is open.
 

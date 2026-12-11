@@ -97,6 +97,10 @@ local function EquipSet(setName)
         ns.Print(('equipment set "%s" not found.'):format(setName))
         return
     end
+    local numLost = select(8, C_EquipmentSet.GetEquipmentSetInfo(setID))
+    if numLost and numLost > 0 then
+        ns.Print(('equipment set "%s": %d item(s) not in your bags.'):format(setName, numLost))
+    end
     C_EquipmentSet.UseEquipmentSet(setID)
 end
 
@@ -142,7 +146,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
             return
         end
         self:UnregisterEvent("ADDON_LOADED")
-        ns.db = LibStub("AceDB-3.0"):New("SpecSwapDB", ns.defaults)
+        ns.db = LibStub("AceDB-3.0"):New("SpecSwapForeverDB", ns.defaults)
         ns.db.RegisterCallback(ns, "OnProfileChanged", ns.ApplyCurrent)
         ns.db.RegisterCallback(ns, "OnProfileCopied", ns.ApplyCurrent)
         ns.db.RegisterCallback(ns, "OnProfileReset", ns.ApplyCurrent)
@@ -168,16 +172,42 @@ frame:SetScript("OnEvent", function(self, event, ...)
     end
 end)
 
-SLASH_SPECSWAP1 = "/specswap"
-SlashCmdList.SPECSWAP = function(message)
+local STATUS_FEATURES = {
+    { key = "equipmentSet", label = "Equipment set" },
+    { key = "layout", label = "Edit Mode layout" },
+    { key = "cooldownManager", label = "Cooldown Manager" },
+    { key = "resourceDisplay", label = "Personal Resource Display" },
+}
+
+local function DescribeSpec(specKey)
+    local parts = {}
+    for _, feature in ipairs(STATUS_FEATURES) do
+        local settings = ns.db.profile[feature.key]
+        if settings.enabled then
+            parts[#parts + 1] = ("%s: %s"):format(feature.label, settings[specKey] or "not set")
+        end
+    end
+    return #parts > 0 and table.concat(parts, "; ") or "nothing to swap"
+end
+
+local function PrintStatus()
+    local active = ns.ActiveGroup()
+    for group, specKey in ipairs(ns.SPEC_KEYS) do
+        local name = group == 1 and "Primary Spec" or "Secondary Spec"
+        if group == active then
+            name = name .. " (active)"
+        end
+        ns.Print(("%s: %s"):format(name, DescribeSpec(specKey)))
+    end
+end
+
+SLASH_SPECSWAPFOREVER1 = "/ssf"
+SlashCmdList.SPECSWAPFOREVER = function(message)
     message = strtrim(message or ""):lower()
     if message == "apply" then
         ns.Apply(ns.ActiveGroup(), true)
     elseif message == "status" then
-        ns.Print(("%s Spec is active. Cooldown Manager %s, Personal Resource Display %s."):format(
-            ns.ActiveGroup() == 1 and "Primary" or "Secondary",
-            C_CVar.GetCVar(CVAR_COOLDOWN_MANAGER) == "1" and "shown" or "hidden",
-            C_CVar.GetCVar(CVAR_RESOURCE_DISPLAY) == "1" and "shown" or "hidden"))
+        PrintStatus()
     else
         ns.OpenOptions()
     end

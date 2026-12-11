@@ -1,4 +1,4 @@
-package-as: SpecSwap
+package-as: SpecSwapForever
 
 externals:
   Libs/LibStub: https://repos.curseforge.com/wow/libstub/trunk
