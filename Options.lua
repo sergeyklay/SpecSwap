@@ -106,7 +106,7 @@ local function BuildOverview()
                 fontSize = "medium",
                 name = "|cffffd100/ssf|r  Open these options\n"
                     .. "|cffffd100/ssf apply|r  Apply the settings of the active spec again\n"
-                    .. "|cffffd100/ssf status|r  Show the active spec\n ",
+                    .. "|cffffd100/ssf status|r  Show what each spec swaps\n ",
             },
             version = {
                 type = "description",

@@ -21,7 +21,7 @@ Open Options > AddOns > SpecSwap: Forever > General, turn on what you want to sw
 
 * `/ssf` or `/specswapforever` opens the options.
 * `/ssf apply` applies the active spec's settings again, including the equipment set.
-* `/ssf status` prints the active spec and whether the Cooldown Manager and Personal Resource Display are shown.
+* `/ssf status` prints what each spec swaps and which spec is active.
 
 ## When changes are applied
 

@@ -172,6 +172,35 @@ frame:SetScript("OnEvent", function(self, event, ...)
     end
 end)
 
+local STATUS_FEATURES = {
+    { key = "equipmentSet", label = "Equipment set" },
+    { key = "layout", label = "Edit Mode layout" },
+    { key = "cooldownManager", label = "Cooldown Manager" },
+    { key = "resourceDisplay", label = "Personal Resource Display" },
+}
+
+local function DescribeSpec(specKey)
+    local parts = {}
+    for _, feature in ipairs(STATUS_FEATURES) do
+        local settings = ns.db.profile[feature.key]
+        if settings.enabled then
+            parts[#parts + 1] = ("%s: %s"):format(feature.label, settings[specKey] or "not set")
+        end
+    end
+    return #parts > 0 and table.concat(parts, "; ") or "nothing to swap"
+end
+
+local function PrintStatus()
+    local active = ns.ActiveGroup()
+    for group, specKey in ipairs(ns.SPEC_KEYS) do
+        local name = group == 1 and "Primary Spec" or "Secondary Spec"
+        if group == active then
+            name = name .. " (active)"
+        end
+        ns.Print(("%s: %s"):format(name, DescribeSpec(specKey)))
+    end
+end
+
 SLASH_SPECSWAPFOREVER1 = "/ssf"
 SLASH_SPECSWAPFOREVER2 = "/specswapforever"
 SlashCmdList.SPECSWAPFOREVER = function(message)
@@ -179,10 +208,7 @@ SlashCmdList.SPECSWAPFOREVER = function(message)
     if message == "apply" then
         ns.Apply(ns.ActiveGroup(), true)
     elseif message == "status" then
-        ns.Print(("%s Spec is active. Cooldown Manager %s, Personal Resource Display %s."):format(
-            ns.ActiveGroup() == 1 and "Primary" or "Secondary",
-            C_CVar.GetCVar(CVAR_COOLDOWN_MANAGER) == "1" and "shown" or "hidden",
-            C_CVar.GetCVar(CVAR_RESOURCE_DISPLAY) == "1" and "shown" or "hidden"))
+        PrintStatus()
     else
         ns.OpenOptions()
     end
