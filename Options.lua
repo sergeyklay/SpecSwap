@@ -7,7 +7,7 @@ local AceConfig = LibStub("AceConfig-3.0")
 local AceConfigDialog = LibStub("AceConfigDialog-3.0")
 local AceDBOptions = LibStub("AceDBOptions-3.0")
 
-local TITLE = "SpecSwap"
+local TITLE = "SpecSwap: Forever"
 
 local VISIBILITY_VALUES = { shown = "Shown", hidden = "Hidden" }
 local VISIBILITY_SORTING = { "shown", "hidden" }

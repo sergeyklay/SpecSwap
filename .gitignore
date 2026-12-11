@@ -1,0 +1,3 @@
+Libs/*
+!Libs/Ace3-LICENSE.txt
+.release/

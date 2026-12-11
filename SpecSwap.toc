@@ -1,8 +1,9 @@
 ## Interface: 16001
-## Title: SpecSwap
+## Title: SpecSwap: Forever
 ## Notes: Swaps gear and UI layout when you change spec.
-## Version: 1.1.0
+## Version: @project-version@
 ## SavedVariables: SpecSwapDB
+## X-Curse-Project-ID: 1867326
 
 embeds.xml
 Core.lua

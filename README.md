@@ -1,19 +1,34 @@
-# SpecSwap
+# SpecSwap: Forever
 
-Swaps gear and UI settings on spec change. WoW: Forever.
+SpecSwap: Forever is a World of Warcraft: Forever addon that changes your gear and UI when you switch between your Primary and Secondary Spec.
+
+For each spec you can choose:
+
+* an equipment set to equip
+* an Edit Mode layout to activate
+* whether the Cooldown Manager is shown or hidden
+* whether the Personal Resource Display is shown or hidden
+
+Each of these is off until you turn it on.
 
 ## Installation
 
-Copy `SpecSwap` to `World of Warcraft\_forever_\Interface\AddOns\`.
+Install SpecSwap: Forever with the CurseForge app, or download the zip from CurseForge and extract it to `World of Warcraft\_forever_\Interface\AddOns\`.
 
 ## Usage
 
-Options → AddOns → SpecSwap.
+Open Options > AddOns > SpecSwap: Forever > General, turn on what you want to swap, and pick a value for each spec. Settings are saved per profile, and the Profiles page shares them between characters.
 
-- `/specswap` – options
-- `/specswap apply` – apply settings for the active spec
-- `/specswap status` – active spec
+* `/specswap` opens the options.
+* `/specswap apply` applies the active spec's settings again, including the equipment set.
+* `/specswap status` prints the active spec and whether the Cooldown Manager and Personal Resource Display are shown.
+
+## When changes are applied
+
+* Gear is equipped only on a spec change or `/specswap apply`, never at login.
+* A spec change during combat is applied when combat ends.
+* The Edit Mode layout is not switched while Edit Mode is open.
 
 ## License
 
-Ace3: `Libs/Ace3-LICENSE.txt`.
+SpecSwap: Forever is released under the MIT License, see `LICENSE`. The bundled Ace3 libraries are covered by `Libs/Ace3-LICENSE.txt`.
