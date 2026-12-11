@@ -97,6 +97,10 @@ local function EquipSet(setName)
         ns.Print(('equipment set "%s" not found.'):format(setName))
         return
     end
+    local numLost = select(8, C_EquipmentSet.GetEquipmentSetInfo(setID))
+    if numLost and numLost > 0 then
+        ns.Print(('equipment set "%s": %d item(s) not in your bags.'):format(setName, numLost))
+    end
     C_EquipmentSet.UseEquipmentSet(setID)
 end
 
