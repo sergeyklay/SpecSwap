@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: SpecSwap
+## Notes: Swaps gear and UI layout when you change spec.
+## Version: 1.1.0
+## SavedVariables: SpecSwapDB
+
+embeds.xml
+Core.lua
+Options.lua
