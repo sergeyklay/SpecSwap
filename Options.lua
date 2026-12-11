@@ -104,9 +104,9 @@ local function BuildOverview()
                 type = "description",
                 order = 2,
                 fontSize = "medium",
-                name = "|cffffd100/specswap|r  Open these options\n"
-                    .. "|cffffd100/specswap apply|r  Apply the settings of the active spec again\n"
-                    .. "|cffffd100/specswap status|r  Show the active spec\n ",
+                name = "|cffffd100/ssf|r  Open these options\n"
+                    .. "|cffffd100/ssf apply|r  Apply the settings of the active spec again\n"
+                    .. "|cffffd100/ssf status|r  Show the active spec\n ",
             },
             version = {
                 type = "description",

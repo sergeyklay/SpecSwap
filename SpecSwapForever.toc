@@ -2,9 +2,9 @@
 ## Title: SpecSwap: Forever
 ## Notes: Swaps gear and UI layout when you change spec.
 ## Version: @project-version@
-## SavedVariables: SpecSwapDB
+## SavedVariables: SpecSwapForeverDB
 ## X-Curse-Project-ID: 1867326
-## IconTexture: Interface\AddOns\SpecSwap\Media\Icon.tga
+## IconTexture: Interface\AddOns\SpecSwapForever\Media\Icon.tga
 ## Category: Equipment
 ## Category-deDE: Ausrüstung
 ## Category-esES: Equipo

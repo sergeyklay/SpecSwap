@@ -142,7 +142,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
             return
         end
         self:UnregisterEvent("ADDON_LOADED")
-        ns.db = LibStub("AceDB-3.0"):New("SpecSwapDB", ns.defaults)
+        ns.db = LibStub("AceDB-3.0"):New("SpecSwapForeverDB", ns.defaults)
         ns.db.RegisterCallback(ns, "OnProfileChanged", ns.ApplyCurrent)
         ns.db.RegisterCallback(ns, "OnProfileCopied", ns.ApplyCurrent)
         ns.db.RegisterCallback(ns, "OnProfileReset", ns.ApplyCurrent)
@@ -168,8 +168,9 @@ frame:SetScript("OnEvent", function(self, event, ...)
     end
 end)
 
-SLASH_SPECSWAP1 = "/specswap"
-SlashCmdList.SPECSWAP = function(message)
+SLASH_SPECSWAPFOREVER1 = "/ssf"
+SLASH_SPECSWAPFOREVER2 = "/specswapforever"
+SlashCmdList.SPECSWAPFOREVER = function(message)
     message = strtrim(message or ""):lower()
     if message == "apply" then
         ns.Apply(ns.ActiveGroup(), true)
