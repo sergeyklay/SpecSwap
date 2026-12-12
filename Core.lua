@@ -10,10 +10,10 @@ ns.SPEC_KEYS = { [1] = "primary", [2] = "secondary" }
 
 ns.defaults = {
     profile = {
-        equipmentSet = { enabled = false },
-        layout = { enabled = false },
-        cooldownManager = { enabled = false },
-        resourceDisplay = { enabled = false },
+        equipmentSet = {},
+        layout = {},
+        cooldownManager = {},
+        resourceDisplay = {},
     },
     char = {
         knownSets = {},
@@ -50,9 +50,10 @@ function ns.GetEquipmentSetNames()
     for _, setID in ipairs(C_EquipmentSet.GetEquipmentSetIDs() or {}) do
         local name = C_EquipmentSet.GetEquipmentSetInfo(setID)
         if name then
-            names[name] = name
+            names[#names + 1] = name
         end
     end
+    table.sort(names, function(a, b) return a:lower() < b:lower() end)
     return names
 end
 
@@ -64,14 +65,24 @@ local function GetLayoutList()
     end
 end
 
+-- In the order Edit Mode lists them.
 function ns.GetLayoutNames()
     local names = {}
     for _, layout in ipairs(GetLayoutList() or {}) do
         if layout.layoutName then
-            names[layout.layoutName] = layout.layoutName
+            names[#names + 1] = layout.layoutName
         end
     end
     return names
+end
+
+local function LayoutExists(layoutName)
+    for _, name in ipairs(ns.GetLayoutNames()) do
+        if name == layoutName then
+            return true
+        end
+    end
+    return false
 end
 
 local function SetCVarIfChanged(name, enabled)
@@ -145,6 +156,32 @@ local function OnEquipmentSwapFinished(completed, setID)
     if not completed and not request.itemsMissing then
         ns.Print(('equipment set "%s" could not be equipped completely.'):format(request.name))
     end
+end
+
+-- Up to 1.2.1 each feature had an on/off switch. AceDB does not save a
+-- value equal to its default, so a feature that was off has no "enabled"
+-- key and cannot be told apart from the current format without this mark.
+local SETTINGS_VERSION = 2
+local SWITCHED_FEATURES = { "equipmentSet", "layout", "cooldownManager", "resourceDisplay" }
+
+local function MigrateSettings(db)
+    if (db.global.settingsVersion or 1) >= SETTINGS_VERSION then
+        return
+    end
+    for _, profile in pairs(db.profiles) do
+        for _, featureKey in ipairs(SWITCHED_FEATURES) do
+            local feature = profile[featureKey]
+            if feature then
+                if feature.enabled ~= true then
+                    for _, specKey in ipairs(ns.SPEC_KEYS) do
+                        feature[specKey] = nil
+                    end
+                end
+                feature.enabled = nil
+            end
+        end
+    end
+    db.global.settingsVersion = SETTINGS_VERSION
 end
 
 local function OnTalentGroupChanged()
@@ -227,16 +264,16 @@ function ns.Apply(group, withGear)
     end
 
     local settings = ns.db.profile
-    if settings.cooldownManager.enabled and settings.cooldownManager[key] then
+    if settings.cooldownManager[key] then
         SetCVarIfChanged(CVAR_COOLDOWN_MANAGER, settings.cooldownManager[key] == "shown")
     end
-    if settings.resourceDisplay.enabled and settings.resourceDisplay[key] then
+    if settings.resourceDisplay[key] then
         SetCVarIfChanged(CVAR_RESOURCE_DISPLAY, settings.resourceDisplay[key] == "shown")
     end
-    if settings.layout.enabled and settings.layout[key] then
+    if settings.layout[key] then
         ActivateLayout(settings.layout[key])
     end
-    if withGear and settings.equipmentSet.enabled and settings.equipmentSet[key] then
+    if withGear and settings.equipmentSet[key] then
         EquipSet(settings.equipmentSet[key])
     end
 end
@@ -259,6 +296,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
         end
         self:UnregisterEvent("ADDON_LOADED")
         ns.db = LibStub("AceDB-3.0"):New("SpecSwapForeverDB", ns.defaults)
+        MigrateSettings(ns.db)
         ns.db.RegisterCallback(ns, "OnProfileChanged", ns.ApplyCurrent)
         ns.db.RegisterCallback(ns, "OnProfileCopied", ns.ApplyCurrent)
         ns.db.RegisterCallback(ns, "OnProfileReset", ns.ApplyCurrent)
@@ -306,7 +344,7 @@ local STATUS_FEATURES = {
     {
         key = "layout",
         label = "Edit Mode layout",
-        exists = function(name) return ns.GetLayoutNames()[name] ~= nil end,
+        exists = LayoutExists,
     },
     { key = "cooldownManager", label = "Cooldown Manager" },
     { key = "resourceDisplay", label = "Personal Resource Display" },
@@ -315,11 +353,10 @@ local STATUS_FEATURES = {
 local function DescribeSpec(specKey)
     local parts = {}
     for _, feature in ipairs(STATUS_FEATURES) do
-        local settings = ns.db.profile[feature.key]
-        if settings.enabled then
-            local value = settings[specKey]
-            local text = value or "not set"
-            if value and feature.exists and not feature.exists(value) then
+        local value = ns.db.profile[feature.key][specKey]
+        if value then
+            local text = value
+            if feature.exists and not feature.exists(value) then
                 text = value .. " (not found)"
             end
             parts[#parts + 1] = ("%s: %s"):format(feature.label, text)

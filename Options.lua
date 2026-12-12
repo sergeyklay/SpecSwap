@@ -1,131 +1,110 @@
--- SpecSwap: options in Options > AddOns.
--- SpecSwap shows a short overview; General and Profiles sit under it.
+-- SpecSwap: the options page in Options > AddOns, built from Blizzard's own
+-- settings controls so it matches the game's pages and shows up in search.
 
 local addonName, ns = ...
 
-local AceConfig = LibStub("AceConfig-3.0")
-local AceConfigDialog = LibStub("AceConfigDialog-3.0")
-local AceDBOptions = LibStub("AceDBOptions-3.0")
-
 local TITLE = "SpecSwap: Forever"
 
-local VISIBILITY_VALUES = { shown = "Shown", hidden = "Hidden" }
-local VISIBILITY_SORTING = { "shown", "hidden" }
+-- A setting holds a string; this one stands for a value that is not set.
+local DONT_CHANGE = ""
 
--- One block of the General page: a checkbox that turns the feature on and,
--- under it, a Primary Spec and a Secondary Spec dropdown that are disabled
--- while the checkbox is off.
-local function AddSection(args, order, sectionKey, label, description, values, sorting)
-    local function settings()
-        return ns.db.profile[sectionKey]
-    end
+local SPECS = {
+    { key = "primary", name = "Primary Spec" },
+    { key = "secondary", name = "Secondary Spec" },
+}
 
-    args[sectionKey .. "Enabled"] = {
-        type = "toggle",
-        order = order,
-        width = "full",
-        name = label,
-        desc = description,
-        get = function() return settings().enabled end,
-        set = function(_, value)
-            settings().enabled = value
-            ns.ApplyCurrent()
-        end,
-    }
-
-    local function specSelect(selectOrder, specKey, specName)
-        return {
-            type = "select",
-            order = selectOrder,
-            name = specName,
-            values = values,
-            sorting = sorting,
-            get = function() return settings()[specKey] end,
-            set = function(_, value)
-                settings()[specKey] = value
-                ns.ApplyCurrent()
-            end,
-        }
-    end
-
-    args[sectionKey] = {
-        type = "group",
-        inline = true,
-        order = order + 1,
-        name = "",
-        disabled = function() return not settings().enabled end,
-        args = {
-            primary = specSelect(1, "primary", "Primary Spec"),
-            secondary = specSelect(2, "secondary", "Secondary Spec"),
-        },
-    }
-
-    args[sectionKey .. "Spacer"] = {
-        type = "description",
-        order = order + 2,
-        name = " ",
-    }
+local function VisibilityOptions(container)
+    container:Add("shown", "Show")
+    container:Add("hidden", "Hide")
 end
 
-local function BuildGeneralOptions()
-    local args = {}
-    AddSection(args, 10, "equipmentSet",
-        "Swap equipment set on spec change",
-        "Equips the selected equipment set when you switch to that spec.",
-        ns.GetEquipmentSetNames)
-    AddSection(args, 20, "layout",
-        "Swap Edit Mode layout on spec change",
-        "Activates the selected Edit Mode layout for that spec.",
-        ns.GetLayoutNames)
-    AddSection(args, 30, "cooldownManager",
-        "Show or hide the Cooldown Manager on spec change",
-        "Shows or hides the Cooldown Manager for that spec.",
-        VISIBILITY_VALUES, VISIBILITY_SORTING)
-    AddSection(args, 40, "resourceDisplay",
-        "Show or hide the Personal Resource Display on spec change",
-        "Shows or hides the Personal Resource Display for that spec.",
-        VISIBILITY_VALUES, VISIBILITY_SORTING)
-    return { type = "group", name = "General", args = args }
+local function NameOptions(listNames)
+    return function(container, current)
+        local found = false
+        for _, name in ipairs(listNames()) do
+            container:Add(name, name)
+            found = found or name == current
+        end
+        -- Keep a deleted set or layout visible so the dropdown does not go blank.
+        if current and not found then
+            container:Add(current, current .. " (not found)")
+        end
+    end
 end
 
-local function BuildOverview()
-    local version = C_AddOns.GetAddOnMetadata(addonName, "Version") or ""
-    return {
-        type = "group",
-        name = TITLE,
-        args = {
-            intro = {
-                type = "description",
-                order = 1,
-                fontSize = "medium",
-                name = "Swaps your gear and UI when you change spec. Set it up under General.\n ",
-            },
-            commands = {
-                type = "description",
-                order = 2,
-                fontSize = "medium",
-                name = "|cffffd100/ssf|r  Open these options\n"
-                    .. "|cffffd100/ssf apply|r  Apply the settings of the active spec again\n"
-                    .. "|cffffd100/ssf status|r  Show what each spec swaps\n ",
-            },
-            version = {
-                type = "description",
-                order = 3,
-                name = "Version: " .. version,
-            },
-        },
-    }
+local FEATURES = {
+    {
+        key = "equipmentSet",
+        name = "Equipment set",
+        tooltip = "Equipped when you switch to this spec. Never equipped at login.",
+        addOptions = NameOptions(ns.GetEquipmentSetNames),
+    },
+    {
+        key = "layout",
+        name = "Edit Mode layout",
+        tooltip = "Activated when you switch to this spec and at login.",
+        addOptions = NameOptions(ns.GetLayoutNames),
+    },
+    {
+        key = "cooldownManager",
+        name = "Cooldown Manager",
+        tooltip = "Shown or hidden when you switch to this spec and at login.",
+        addOptions = VisibilityOptions,
+    },
+    {
+        key = "resourceDisplay",
+        name = "Personal Resource Display",
+        tooltip = "Shown or hidden when you switch to this spec and at login.",
+        addOptions = VisibilityOptions,
+    },
+}
+
+local function AddDropdown(category, spec, feature)
+    local function GetValue()
+        return ns.db.profile[feature.key][spec.key] or DONT_CHANGE
+    end
+
+    local function SetValue(value)
+        ns.db.profile[feature.key][spec.key] = value ~= DONT_CHANGE and value or nil
+        ns.ApplyCurrent()
+    end
+
+    local function GetOptions()
+        local container = Settings.CreateControlTextContainer()
+        container:Add(DONT_CHANGE, "Don't change")
+        feature.addOptions(container, ns.db.profile[feature.key][spec.key])
+        return container:GetData()
+    end
+
+    local variable = ("%s_%s_%s"):format(addonName, spec.key, feature.key)
+    local setting = Settings.RegisterProxySetting(category, variable, Settings.VarType.String,
+        feature.name, DONT_CHANGE, GetValue, SetValue)
+    Settings.CreateDropdown(category, setting, GetOptions, feature.tooltip)
 end
 
 function ns.SetupOptions()
-    AceConfig:RegisterOptionsTable(addonName, BuildOverview)
-    AceConfig:RegisterOptionsTable(addonName .. "_General", BuildGeneralOptions)
-    AceConfig:RegisterOptionsTable(addonName .. "_Profiles", AceDBOptions:GetOptionsTable(ns.db))
+    local category, layout = Settings.RegisterVerticalLayoutCategory(TITLE)
 
-    local _, categoryID = AceConfigDialog:AddToBlizOptions(addonName, TITLE)
-    AceConfigDialog:AddToBlizOptions(addonName .. "_General", "General", TITLE)
-    AceConfigDialog:AddToBlizOptions(addonName .. "_Profiles", "Profiles", TITLE)
-    ns.optionsCategoryID = categoryID
+    for _, spec in ipairs(SPECS) do
+        layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(spec.name))
+        for _, feature in ipairs(FEATURES) do
+            AddDropdown(category, spec, feature)
+        end
+    end
+
+    local addSearchTags = true
+    layout:AddInitializer(CreateSettingsButtonInitializer("Active spec", "Apply Now",
+        function() ns.Apply(ns.ActiveGroup(), true) end,
+        "Applies the settings of the spec you are in, including its equipment set. Same as /ssf apply.",
+        addSearchTags))
+
+    Settings.RegisterAddOnCategory(category)
+    ns.optionsCategoryID = category:GetID()
+
+    LibStub("AceConfig-3.0"):RegisterOptionsTable(addonName .. "_Profiles",
+        LibStub("AceDBOptions-3.0"):GetOptionsTable(ns.db))
+    LibStub("AceConfigDialog-3.0"):AddToBlizOptions(addonName .. "_Profiles", "Profiles",
+        ns.optionsCategoryID)
 end
 
 function ns.OpenOptions()
