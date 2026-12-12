@@ -17,5 +17,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0  # the packager builds the changelog from the history since the previous tag
+          fetch-depth: 0  # the packager reads the version from the tags
+      - name: Extract the release notes of this tag from CHANGELOG.md
+        run: |
+          awk -v heading="## [$GITHUB_REF_NAME]" '
+            /^## \[/ { inside = index($0, heading) == 1; next }
+            /^\[[^]]+\]: / { inside = 0 }
+            inside
+          ' CHANGELOG.md > RELEASE_NOTES.md
+          if ! grep -q '[^[:space:]]' RELEASE_NOTES.md; then
+            echo "::error file=CHANGELOG.md::No release notes under ## [$GITHUB_REF_NAME]"
+            exit 1
+          fi
       - uses: BigWigsMods/packager@v2

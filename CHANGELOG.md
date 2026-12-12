@@ -1,0 +1,42 @@
+# Changelog
+
+All notable changes to SpecSwap: Forever are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- `/ssf status` marks an equipment set or Edit Mode layout that no longer exists as not found. ([#2](https://github.com/sergeyklay/SpecSwap/pull/2))
+
+### Changed
+
+- A spec change made while Edit Mode is open now switches the layout when Edit Mode closes. ([#2](https://github.com/sergeyklay/SpecSwap/pull/2))
+
+### Fixed
+
+- Renaming an Edit Mode layout no longer unassigns it from its spec. ([#2](https://github.com/sergeyklay/SpecSwap/pull/2))
+- Renaming an equipment set no longer unassigns it from its spec. ([#2](https://github.com/sergeyklay/SpecSwap/pull/2))
+
+## [1.1.0] - 2026-12-11
+
+### Added
+
+- Equipping a spec's equipment set warns in chat how many of its items are not in your bags. ([#1](https://github.com/sergeyklay/SpecSwap/pull/1))
+- The addon has a new icon and belongs to the Equipment addon category.
+
+### Changed
+
+- `/ssf status` lists what each spec swaps and which spec is active. ([#1](https://github.com/sergeyklay/SpecSwap/pull/1))
+- The addon folder is now `SpecSwapForever` and the slash command is `/ssf`. Settings from 1.0.0 are not carried over, so set them up again and delete the old `SpecSwap` folder if you installed it by hand. ([#1](https://github.com/sergeyklay/SpecSwap/pull/1))
+
+## [1.0.0] - 2026-12-11
+
+### Added
+
+- Switching between Primary and Secondary Spec swaps the equipment set, the Edit Mode layout, and whether the Cooldown Manager and Personal Resource Display are shown, each chosen per spec.
+
+[Unreleased]: https://github.com/sergeyklay/SpecSwap/compare/1.1.0...HEAD
+[1.1.0]: https://github.com/sergeyklay/SpecSwap/compare/1.0.0...1.1.0
+[1.0.0]: https://github.com/sergeyklay/SpecSwap/releases/tag/1.0.0
