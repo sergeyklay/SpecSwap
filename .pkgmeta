@@ -1,5 +1,11 @@
 package-as: SpecSwapForever
 
+# CurseForge and the GitHub release show this file as the version's changelog.
+# The release workflow cuts it from CHANGELOG.md for the pushed tag.
+manual-changelog:
+  filename: RELEASE_NOTES.md
+  markup-type: markdown
+
 externals:
   Libs/LibStub: https://repos.curseforge.com/wow/libstub/trunk
   Libs/CallbackHandler-1.0: https://repos.curseforge.com/wow/callbackhandler/trunk/CallbackHandler-1.0
@@ -10,3 +16,4 @@ externals:
 
 ignore:
   - logo.png
+  - RELEASE_NOTES.md
