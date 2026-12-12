@@ -31,6 +31,12 @@ local pending
 -- A layout change that arrived while Edit Mode was open.
 local layoutDeferred
 
+-- The game can report a talent group change while logging in, so gear
+-- follows this group rather than the event.
+local lastGroup
+
+local requestedSet
+
 function ns.Print(message)
     print("|cff33ff99SpecSwap:|r " .. message)
 end
@@ -108,11 +114,47 @@ local function EquipSet(setName)
         ns.Print(('equipment set "%s" not found.'):format(setName))
         return
     end
-    local numLost = select(8, C_EquipmentSet.GetEquipmentSetInfo(setID))
-    if numLost and numLost > 0 then
+    local _, _, _, isEquipped, _, _, _, numLost = C_EquipmentSet.GetEquipmentSetInfo(setID)
+    if isEquipped then
+        return
+    end
+    local itemsMissing = numLost and numLost > 0
+    if itemsMissing then
         ns.Print(('equipment set "%s": %d item(s) not in your bags.'):format(setName, numLost))
     end
-    C_EquipmentSet.UseEquipmentSet(setID)
+    -- Blizzard's equipment manager refuses a set in the same two cases.
+    if C_EquipmentSet.EquipmentSetContainsLockedItems(setID) or UnitCastingInfo("player") then
+        ns.Print(('equipment set "%s": %s'):format(setName, ERR_CLIENT_LOCKED_OUT))
+        return
+    end
+    -- EQUIPMENT_SWAP_FINISHED can fire inside UseEquipmentSet.
+    requestedSet = { id = setID, name = setName, itemsMissing = itemsMissing }
+    if not C_EquipmentSet.UseEquipmentSet(setID) then
+        requestedSet = nil
+        ns.Print(('equipment set "%s" could not be equipped.'):format(setName))
+    end
+end
+
+local function OnEquipmentSwapFinished(completed, setID)
+    local request = requestedSet
+    if not request or request.id ~= setID then
+        return
+    end
+    requestedSet = nil
+    -- Missing items were already reported and always leave the set incomplete.
+    if not completed and not request.itemsMissing then
+        ns.Print(('equipment set "%s" could not be equipped completely.'):format(request.name))
+    end
+end
+
+local function OnTalentGroupChanged()
+    local group = ns.ActiveGroup()
+    if not ns.SPEC_KEYS[group] then
+        return
+    end
+    local changed = lastGroup ~= nil and group ~= lastGroup
+    lastGroup = group
+    ns.Apply(group, changed)
 end
 
 -- The profile keeps set names so it can be shared between characters. Each
@@ -209,6 +251,7 @@ frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("ACTIVE_TALENT_GROUP_CHANGED")
 frame:RegisterEvent("PLAYER_REGEN_ENABLED")
 frame:RegisterEvent("EQUIPMENT_SETS_CHANGED")
+frame:RegisterEvent("EQUIPMENT_SWAP_FINISHED")
 frame:SetScript("OnEvent", function(self, event, ...)
     if event == "ADDON_LOADED" then
         if ... ~= addonName then
@@ -229,6 +272,10 @@ frame:SetScript("OnEvent", function(self, event, ...)
     elseif event == "PLAYER_ENTERING_WORLD" then
         local isInitialLogin, isReloadingUi = ...
         if isInitialLogin or isReloadingUi then
+            local group = ns.ActiveGroup()
+            if ns.SPEC_KEYS[group] then
+                lastGroup = group
+            end
             C_Timer.After(0, ns.ApplyCurrent)
         end
     elseif event == "EDIT_MODE_LAYOUTS_UPDATED" then
@@ -236,8 +283,9 @@ frame:SetScript("OnEvent", function(self, event, ...)
         -- Let Blizzard's own handler for this event finish first.
         C_Timer.After(0, ns.ApplyCurrent)
     elseif event == "ACTIVE_TALENT_GROUP_CHANGED" then
-        local current, previous = ...
-        ns.Apply(current, current ~= previous)
+        OnTalentGroupChanged()
+    elseif event == "EQUIPMENT_SWAP_FINISHED" then
+        OnEquipmentSwapFinished(...)
     elseif event == "EQUIPMENT_SETS_CHANGED" then
         if ns.db then
             FollowEquipmentSetRenames()

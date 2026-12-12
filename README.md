@@ -27,6 +27,7 @@ Open Options > AddOns > SpecSwap: Forever > General, turn on what you want to sw
 
 * Gear is equipped only on a spec change or `/ssf apply`, never at login.
 * If items of an equipment set are not in your bags, for example in the bank, the chat says how many are missing.
+* If the game cannot equip the set, for example while you are casting, the chat says so.
 * A spec change during combat is applied when combat ends.
 * A layout change that arrives while Edit Mode is open is applied when Edit Mode closes.
 * Renaming an equipment set or an Edit Mode layout keeps it assigned to its spec.
