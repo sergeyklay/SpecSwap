@@ -17,3 +17,5 @@ externals:
 ignore:
   - logo.png
   - RELEASE_NOTES.md
+  - tests
+  - .busted
