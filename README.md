@@ -21,14 +21,15 @@ Open Options > AddOns > SpecSwap: Forever > General, turn on what you want to sw
 
 * `/ssf` opens the options.
 * `/ssf apply` applies the active spec's settings again, including the equipment set.
-* `/ssf status` prints what each spec swaps and which spec is active.
+* `/ssf status` prints what each spec swaps and which spec is active, and marks an equipment set or layout that no longer exists as not found.
 
 ## When changes are applied
 
 * Gear is equipped only on a spec change or `/ssf apply`, never at login.
 * If items of an equipment set are not in your bags, for example in the bank, the chat says how many are missing.
 * A spec change during combat is applied when combat ends.
-* The Edit Mode layout is not switched while Edit Mode is open.
+* A layout change that arrives while Edit Mode is open is applied when Edit Mode closes.
+* Renaming an equipment set or an Edit Mode layout keeps it assigned to its spec.
 
 ## License
 

@@ -15,6 +15,9 @@ ns.defaults = {
         cooldownManager = { enabled = false },
         resourceDisplay = { enabled = false },
     },
+    char = {
+        knownSets = {},
+    },
 }
 
 -- The CVars Blizzard's own Forever UI reads; changing them shows or hides
@@ -24,6 +27,9 @@ local CVAR_RESOURCE_DISPLAY = "nameplateShowSelf"
 
 -- Work that arrived during combat and waits for PLAYER_REGEN_ENABLED.
 local pending
+
+-- A layout change that arrived while Edit Mode was open.
+local layoutDeferred
 
 function ns.Print(message)
     print("|cff33ff99SpecSwap:|r " .. message)
@@ -76,13 +82,18 @@ end
 
 local function ActivateLayout(layoutName)
     local layouts = GetLayoutList()
+    if not layouts then
+        return
+    end
     -- Leave the layout alone while the player is editing it.
-    if not layouts or EditModeManagerFrame:IsEditModeActive() then
+    if EditModeManagerFrame:IsEditModeActive() then
+        layoutDeferred = true
         return
     end
     for index, layout in ipairs(layouts) do
         if layout.layoutName == layoutName then
-            if index ~= EditModeManagerFrame.layoutInfo.activeLayout then
+            -- Ask the client: the frame's copy lags behind it during a spec change.
+            if index ~= C_EditMode.GetLayouts().activeLayout then
                 C_EditMode.SetActiveLayout(index)
             end
             return
@@ -104,6 +115,62 @@ local function EquipSet(setName)
     C_EquipmentSet.UseEquipmentSet(setID)
 end
 
+-- The profile keeps set names so it can be shared between characters. Each
+-- character also remembers the ID behind each name: a rename keeps the ID.
+local function FollowEquipmentSetRenames()
+    local names = ns.db.profile.equipmentSet
+    local known = ns.db.char.knownSets
+    for _, specKey in ipairs(ns.SPEC_KEYS) do
+        local name = names[specKey]
+        local entry = known[specKey]
+        if entry and entry.name == name then
+            local currentName = C_EquipmentSet.GetEquipmentSetInfo(entry.id)
+            if not currentName then
+                known[specKey] = nil
+            elseif currentName ~= name then
+                names[specKey] = currentName
+                entry.name = currentName
+            end
+        else
+            local setID = name and C_EquipmentSet.GetEquipmentSetID(name)
+            known[specKey] = setID and { id = setID, name = name } or nil
+        end
+    end
+end
+
+local function ReplaceLayoutName(oldName, newName)
+    local names = ns.db.profile.layout
+    for _, specKey in ipairs(ns.SPEC_KEYS) do
+        if names[specKey] == oldName then
+            names[specKey] = newName
+        end
+    end
+end
+
+-- Blizzard renames a layout only through its rename dialog, which is opened
+-- with the old name.
+local function FollowLayoutRenames()
+    local renaming
+    hooksecurefunc(EditModeManagerFrame, "ShowRenameLayoutDialog", function(_, _, layoutInfo)
+        renaming = layoutInfo and layoutInfo.layoutName
+    end)
+    hooksecurefunc(EditModeManagerFrame, "RenameLayout", function(_, layoutIndex, newName)
+        local layout = EditModeManagerFrame:GetLayouts()[layoutIndex]
+        if renaming and layout and layout.layoutName == newName then
+            ReplaceLayoutName(renaming, newName)
+        end
+        renaming = nil
+    end)
+end
+
+local function OnEditModeExit()
+    if layoutDeferred then
+        layoutDeferred = nil
+        -- Let Blizzard finish closing Edit Mode first.
+        C_Timer.After(0, ns.ApplyCurrent)
+    end
+end
+
 -- Applies the settings of a talent group. Gear is changed only on an actual
 -- spec change, never on login or when an option changes.
 function ns.Apply(group, withGear)
@@ -111,6 +178,7 @@ function ns.Apply(group, withGear)
     if not key or not ns.db then
         return
     end
+    FollowEquipmentSetRenames()
     if InCombatLockdown() then
         pending = { group = group, withGear = withGear or (pending and pending.withGear) }
         return
@@ -140,6 +208,7 @@ frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("ACTIVE_TALENT_GROUP_CHANGED")
 frame:RegisterEvent("PLAYER_REGEN_ENABLED")
+frame:RegisterEvent("EQUIPMENT_SETS_CHANGED")
 frame:SetScript("OnEvent", function(self, event, ...)
     if event == "ADDON_LOADED" then
         if ... ~= addonName then
@@ -151,6 +220,10 @@ frame:SetScript("OnEvent", function(self, event, ...)
         ns.db.RegisterCallback(ns, "OnProfileCopied", ns.ApplyCurrent)
         ns.db.RegisterCallback(ns, "OnProfileReset", ns.ApplyCurrent)
         ns.SetupOptions()
+        if EditModeManagerFrame then
+            FollowLayoutRenames()
+            EventRegistry:RegisterCallback("EditMode.Exit", OnEditModeExit, ns)
+        end
         -- Edit Mode layouts arrive after login; apply once they are known.
         self:RegisterEvent("EDIT_MODE_LAYOUTS_UPDATED")
     elseif event == "PLAYER_ENTERING_WORLD" then
@@ -165,6 +238,10 @@ frame:SetScript("OnEvent", function(self, event, ...)
     elseif event == "ACTIVE_TALENT_GROUP_CHANGED" then
         local current, previous = ...
         ns.Apply(current, current ~= previous)
+    elseif event == "EQUIPMENT_SETS_CHANGED" then
+        if ns.db then
+            FollowEquipmentSetRenames()
+        end
     elseif event == "PLAYER_REGEN_ENABLED" and pending then
         local work = pending
         pending = nil
@@ -173,8 +250,16 @@ frame:SetScript("OnEvent", function(self, event, ...)
 end)
 
 local STATUS_FEATURES = {
-    { key = "equipmentSet", label = "Equipment set" },
-    { key = "layout", label = "Edit Mode layout" },
+    {
+        key = "equipmentSet",
+        label = "Equipment set",
+        exists = function(name) return C_EquipmentSet.GetEquipmentSetID(name) ~= nil end,
+    },
+    {
+        key = "layout",
+        label = "Edit Mode layout",
+        exists = function(name) return ns.GetLayoutNames()[name] ~= nil end,
+    },
     { key = "cooldownManager", label = "Cooldown Manager" },
     { key = "resourceDisplay", label = "Personal Resource Display" },
 }
@@ -184,7 +269,12 @@ local function DescribeSpec(specKey)
     for _, feature in ipairs(STATUS_FEATURES) do
         local settings = ns.db.profile[feature.key]
         if settings.enabled then
-            parts[#parts + 1] = ("%s: %s"):format(feature.label, settings[specKey] or "not set")
+            local value = settings[specKey]
+            local text = value or "not set"
+            if value and feature.exists and not feature.exists(value) then
+                text = value .. " (not found)"
+            end
+            parts[#parts + 1] = ("%s: %s"):format(feature.label, text)
         end
     end
     return #parts > 0 and table.concat(parts, "; ") or "nothing to swap"
