@@ -6,9 +6,12 @@ local SETS = {
 }
 
 local PROFILE = {
-    equipmentSet = { enabled = true, primary = "Resto", secondary = "Feral" },
-    layout = { enabled = true, primary = "Heal", secondary = "Cat" },
+    equipmentSet = { primary = "Resto", secondary = "Feral" },
+    layout = { primary = "Heal", secondary = "Cat" },
 }
+
+-- Saved settings already in the current format.
+local CURRENT = { settingsVersion = 2 }
 
 local function LoggedIn(options)
     options = options or {}
@@ -19,6 +22,8 @@ local function LoggedIn(options)
         },
         layouts = { "Cat", "Heal" },
         profile = options.profile or PROFILE,
+        profiles = options.profiles,
+        global = options.global or CURRENT,
         char = options.char,
         group = options.group,
     })
@@ -130,7 +135,7 @@ end)
 
 describe("logging in", function()
     it("does not equip gear when the game reports a talent group change during login", function()
-        local game = Wow.Load({ sets = { [5] = { name = "Feral" } }, profile = PROFILE, group = 2 })
+        local game = Wow.Load({ sets = { [5] = { name = "Feral" } }, profile = PROFILE, global = CURRENT, group = 2 })
 
         game.Fire("ADDON_LOADED", "SpecSwapForever")
         game.Fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
@@ -158,7 +163,7 @@ describe("logging in", function()
     end)
 
     it("does not equip gear after a UI reload", function()
-        local game = Wow.Load({ sets = { [5] = { name = "Feral" } }, profile = PROFILE, group = 2 })
+        local game = Wow.Load({ sets = { [5] = { name = "Feral" } }, profile = PROFILE, global = CURRENT, group = 2 })
 
         game.Fire("ADDON_LOADED", "SpecSwapForever")
         game.Fire("PLAYER_ENTERING_WORLD", false, true)
@@ -193,7 +198,7 @@ describe("renaming", function()
         local game = LoggedIn({
             sets = { [1] = { name = "Resto" }, [2] = { name = "Feral" } },
             profile = {
-                equipmentSet = { enabled = true, primary = "Heal Gear", secondary = "Feral" },
+                equipmentSet = { primary = "Heal Gear", secondary = "Feral" },
                 layout = PROFILE.layout,
             },
             char = { knownSets = { primary = { id = 1, name = "Resto" } } },
@@ -254,6 +259,54 @@ describe("Edit Mode", function()
         game.Fire("PLAYER_ENTERING_WORLD", false, true)
 
         assert.are.same({}, game.activatedLayouts)
+    end)
+end)
+
+describe("settings saved by 1.2.1 and earlier", function()
+    local OLD = { global = {} }
+
+    local function LoadedWith(profile, profiles)
+        OLD.profile = profile
+        OLD.profiles = profiles
+        return LoggedIn(OLD)
+    end
+
+    it("keep the values of a feature that was turned on", function()
+        local game = LoadedWith({ equipmentSet = { enabled = true, primary = "Resto", secondary = "Feral" } })
+
+        game.SwitchSpec(2)
+
+        assert.are.same({ primary = "Resto", secondary = "Feral" }, game.db.profile.equipmentSet)
+        assert.are.same({ 5 }, game.usedSets)
+    end)
+
+    it("drop the values of a feature that was turned off", function()
+        local game = LoadedWith({ equipmentSet = { primary = "Resto", secondary = "Feral" } })
+
+        game.SwitchSpec(2)
+
+        assert.are.same({}, game.db.profile.equipmentSet)
+        assert.are.same({}, game.usedSets)
+    end)
+
+    it("are carried over in every profile, not only the active one", function()
+        local game = LoadedWith({}, {
+            Healer = { layout = { enabled = true, primary = "Heal" } },
+            Tank = { layout = { primary = "Heal" } },
+        })
+
+        assert.are.same({ primary = "Heal" }, game.db.profiles.Healer.layout)
+        assert.are.same({}, game.db.profiles.Tank.layout)
+    end)
+
+    it("are carried over only once", function()
+        local game = LoadedWith({ equipmentSet = { enabled = true, primary = "Resto" } })
+        local saved = game.db
+
+        Wow.Unload()
+        game = LoggedIn({ profile = saved.profiles.Default, global = saved.global })
+
+        assert.are.same({ primary = "Resto" }, game.db.profile.equipmentSet)
     end)
 end)
 
