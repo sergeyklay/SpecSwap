@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- An Apply Now button on the options page applies the active spec's settings, like `/ssf apply`.
+
+### Changed
+
+- The options page is rebuilt with the game's own controls: settings are grouped by spec, the Options search box finds them, and the Defaults button resets them.
+- Each setting now has a Don't change choice instead of an on/off checkbox per feature, so a feature can apply to one spec only. Your settings are carried over, and a feature that was turned off becomes Don't change for both specs.
+
 ## [1.2.1] - 2026-12-12
 
 ### Added

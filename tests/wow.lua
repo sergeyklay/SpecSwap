@@ -1,4 +1,5 @@
--- Load(options) runs Core.lua in a fresh fake client and returns its state.
+-- Load(options) runs Core.lua and Options.lua in a fresh fake client and
+-- returns its state.
 
 local Wow = {}
 
@@ -35,6 +36,8 @@ function Wow.Load(options)
         activatedLayouts = {},
         registered = {},
         registryCallbacks = {},
+        optionsPage = {},
+        settings = {},
     }
     for _, name in ipairs(PRESET_LAYOUTS) do
         table.insert(game.layouts, { layoutName = name, layoutType = 0 })
@@ -137,25 +140,93 @@ function Wow.Load(options)
         end,
     }
 
+    -- Like AceDB, fills in the active profile's defaults on first access.
+    local function NewDatabase(defaults)
+        local profiles = DeepCopy(options.profiles or {})
+        profiles.Default = DeepCopy(options.profile or {})
+        local db = {
+            profiles = profiles,
+            global = DeepCopy(options.global or {}),
+            char = options.char or DeepCopy(defaults.char),
+            RegisterCallback = function() end,
+        }
+        return setmetatable(db, {
+            __index = function(_, key)
+                if key ~= "profile" then
+                    return nil
+                end
+                local profile = profiles.Default
+                for feature, settings in pairs(defaults.profile) do
+                    profile[feature] = profile[feature] or DeepCopy(settings)
+                end
+                rawset(db, "profile", profile)
+                return profile
+            end,
+        })
+    end
+
     LibStub = function()
         return {
             New = function(_, _, defaults)
-                local profile = DeepCopy(defaults.profile)
-                for feature, settings in pairs(options.profile or {}) do
-                    profile[feature] = DeepCopy(settings)
-                end
-                game.db = {
-                    profile = profile,
-                    char = options.char or DeepCopy(defaults.char),
-                    RegisterCallback = function() end,
-                }
+                game.db = NewDatabase(defaults)
                 return game.db
+            end,
+            GetOptionsTable = function() return {} end,
+            RegisterOptionsTable = function() end,
+            AddToBlizOptions = function(_, _, name, parent)
+                game.subcategory = { name = name, parent = parent }
             end,
         }
     end
 
-    game.ns = { SetupOptions = function() end, OpenOptions = function() end }
+    local CATEGORY_ID = 42
+    local page = game.optionsPage
+    Settings = {
+        VarType = { String = "string" },
+        RegisterVerticalLayoutCategory = function(name)
+            local category = { name = name, GetID = function() return CATEGORY_ID end }
+            local layout = {
+                AddInitializer = function(_, initializer) table.insert(page, initializer) end,
+            }
+            return category, layout
+        end,
+        RegisterProxySetting = function(_, variable, _, name, default, getValue, setValue)
+            local setting = {
+                name = name,
+                default = default,
+                GetValue = function() return getValue() end,
+                SetValue = function(_, value) setValue(value) end,
+            }
+            game.settings[variable] = setting
+            return setting
+        end,
+        CreateDropdown = function(_, setting, getOptions, tooltip)
+            setting.getOptions = getOptions
+            setting.tooltip = tooltip
+            table.insert(page, { kind = "dropdown", name = setting.name, setting = setting })
+        end,
+        CreateControlTextContainer = function()
+            local data = {}
+            return {
+                Add = function(_, value, label)
+                    table.insert(data, { value = value, label = label })
+                end,
+                GetData = function() return data end,
+            }
+        end,
+        RegisterAddOnCategory = function(category) game.category = category end,
+        OpenToCategory = function(categoryID) game.openedCategory = categoryID end,
+    }
+    CreateSettingsListSectionHeaderInitializer = function(name)
+        return { kind = "header", name = name }
+    end
+    CreateSettingsButtonInitializer = function(name, buttonText, onClick)
+        return { kind = "button", name = name, buttonText = buttonText, onClick = onClick }
+    end
+
+    game.ns = {}
     assert(loadfile("Core.lua"))(ADDON_NAME, game.ns)
+    assert(loadfile("Options.lua"))(ADDON_NAME, game.ns)
 
     function game.Fire(event, ...)
         if game.registered[event] then
@@ -185,6 +256,18 @@ function Wow.Load(options)
             end
         end
         return false
+    end
+
+    function game.Setting(specKey, featureKey)
+        return game.settings[("%s_%s_%s"):format(ADDON_NAME, specKey, featureKey)]
+    end
+
+    function game.OptionLabels(setting)
+        local labels = {}
+        for _, option in ipairs(setting.getOptions()) do
+            table.insert(labels, option.label)
+        end
+        return labels
     end
 
     function game.LogIn()

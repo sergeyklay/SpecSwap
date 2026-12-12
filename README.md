@@ -9,7 +9,7 @@ For each spec you can choose:
 * whether the Cooldown Manager is shown or hidden
 * whether the Personal Resource Display is shown or hidden
 
-Each of these is off until you turn it on.
+Each of these is set to Don't change until you pick a value.
 
 ## Installation
 
@@ -17,7 +17,7 @@ Install SpecSwap: Forever with the CurseForge app, or download the zip from Curs
 
 ## Usage
 
-Open Options > AddOns > SpecSwap: Forever > General, turn on what you want to swap, and pick a value for each spec. Settings are saved per profile, and the Profiles page shares them between characters.
+Open Options > AddOns > SpecSwap: Forever and pick what each spec should change. The settings are also found by the search box in Options. They are saved per profile, and the Profiles page under SpecSwap: Forever shares them between characters.
 
 * `/ssf` opens the options.
 * `/ssf apply` applies the active spec's settings again, including the equipment set.
