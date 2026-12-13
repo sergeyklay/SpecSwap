@@ -82,9 +82,9 @@ local function AddDropdown(category, spec, feature)
     Settings.CreateDropdown(category, setting, GetOptions, feature.tooltip)
 end
 
-local function AddCheckbox(category, key, name, tooltip, GetValue, SetValue)
+local function AddCheckbox(category, key, name, tooltip, default, GetValue, SetValue)
     local setting = Settings.RegisterProxySetting(category, addonName .. "_" .. key,
-        Settings.VarType.Boolean, name, true, GetValue, SetValue)
+        Settings.VarType.Boolean, name, default, GetValue, SetValue)
     Settings.CreateCheckbox(category, setting, tooltip)
 end
 
@@ -94,10 +94,15 @@ function ns.SetupOptions()
     layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Interface"))
     AddCheckbox(category, "minimapButton", "Show minimap button",
         "Toggles showing the minimap button.\n\nHidingBar overrides this unless Auto show/hide is on for this button in HidingBar.",
-        function() return not ns.db.profile.minimap.hide end, ns.SetMinimapButtonShown)
+        true, function() return not ns.db.profile.minimap.hide end, ns.SetMinimapButtonShown)
     AddCheckbox(category, "addOnsMenu", "Show in AddOns menu",
         "Toggles showing " .. TITLE .. " in the AddOns menu.",
-        function() return ns.db.profile.minimap.showInCompartment end, ns.SetInAddOnsMenu)
+        true, function() return ns.db.profile.minimap.showInCompartment end, ns.SetInAddOnsMenu)
+
+    layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Action Bars"))
+    AddCheckbox(category, "blockAutoPush", "Don't add spells to action bars",
+        "Stops the game from putting spells on your action bars when you change spec or learn a new spell. Your bars and macros stay as you set them up.\n\nApplies to every character on this profile.",
+        false, function() return ns.db.profile.blockAutoPush end, ns.SetAutoPushBlocked)
 
     for _, spec in ipairs(SPECS) do
         layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(spec.name))

@@ -11,6 +11,8 @@ For each spec you can choose:
 
 Each of these is set to Don't change until you pick a value.
 
+SpecSwap: Forever can also keep the game from putting spells on your action bars when you change spec: check Don't add spells to action bars in the options. While it is checked, new spells from a trainer are not added to your bars either.
+
 ## Installation
 
 Install SpecSwap: Forever with the CurseForge app, or download the zip from CurseForge and extract it to `World of Warcraft\_forever_\Interface\AddOns\`.
@@ -21,7 +23,7 @@ Open Options > AddOns > SpecSwap: Forever and pick what each spec should change.
 
 * `/ssf` opens the options.
 * `/ssf apply` applies the active spec's settings again, including the equipment set.
-* `/ssf status` prints what each spec swaps and which spec is active, and marks an equipment set or layout that no longer exists as not found.
+* `/ssf status` prints what each spec swaps and which spec is active, marks an equipment set or layout that no longer exists as not found, and says whether the game adds spells to your action bars.
 * `/ssf swap` switches to your other spec.
 * `/ssf primary` or `/ssf 1` switches to your Primary Spec, and `/ssf secondary` or `/ssf 2` to your Secondary Spec.
 

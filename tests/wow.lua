@@ -62,7 +62,13 @@ function Wow.Load(options)
         casting = false,
         editModeActive = false,
         useEquipmentSetResult = true,
-        cvars = { cooldownViewerEnabled = "0", nameplateShowSelf = "0" },
+        cvars = {
+            cooldownViewerEnabled = "0",
+            nameplateShowSelf = "0",
+            AutoPushSpellToActionBar = "1",
+        },
+        cvarsLoaded = options.cvarsLoaded ~= false,
+        pendingCVarCallbacks = {},
         printed = {},
         usedSets = {},
         activatedLayouts = {},
@@ -77,6 +83,9 @@ function Wow.Load(options)
         compartmentEntries = {},
         dbCallbacks = {},
     }
+    for name, value in pairs(options.cvars or {}) do
+        game.cvars[name] = value
+    end
     for _, name in ipairs(PRESET_LAYOUTS) do
         table.insert(game.layouts, { layoutName = name, layoutType = 0 })
     end
@@ -102,6 +111,15 @@ function Wow.Load(options)
     C_CVar = {
         GetCVar = function(name) return game.cvars[name] end,
         SetCVar = function(name, value) game.cvars[name] = value end,
+    }
+    EventUtil = {
+        ContinueOnVariablesLoaded = function(callback)
+            if game.cvarsLoaded then
+                callback()
+            else
+                table.insert(game.pendingCVarCallbacks, callback)
+            end
+        end,
     }
     C_SpecializationInfo = {
         GetActiveSpecGroup = function() return game.group end,
@@ -193,10 +211,12 @@ function Wow.Load(options)
     local function NewDatabase(defaults)
         local profiles = DeepCopy(options.profiles or {})
         profiles.Default = DeepCopy(options.profile or {})
+        local char = options.char or {}
+        FillDefaults(char, defaults.char)
         local db = {
             profiles = profiles,
             global = DeepCopy(options.global or {}),
-            char = options.char or DeepCopy(defaults.char),
+            char = char,
             defaults = defaults,
             RegisterCallback = function(_, event, method)
                 game.dbCallbacks[event] = game.dbCallbacks[event] or {}
@@ -422,6 +442,15 @@ function Wow.Load(options)
             table.insert(labels, option.label)
         end
         return labels
+    end
+
+    function game.LoadCVars()
+        game.cvarsLoaded = true
+        local callbacks = game.pendingCVarCallbacks
+        game.pendingCVarCallbacks = {}
+        for _, callback in ipairs(callbacks) do
+            callback()
+        end
     end
 
     function game.LogIn()

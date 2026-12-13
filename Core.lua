@@ -15,9 +15,11 @@ ns.defaults = {
         cooldownManager = {},
         resourceDisplay = {},
         minimap = { hide = false, showInCompartment = true },
+        blockAutoPush = false,
     },
     char = {
         knownSets = {},
+        autoPushTurnedOff = false,
     },
 }
 
@@ -25,6 +27,7 @@ ns.defaults = {
 -- the frames immediately.
 local CVAR_COOLDOWN_MANAGER = "cooldownViewerEnabled"
 local CVAR_RESOURCE_DISPLAY = "nameplateShowSelf"
+local CVAR_AUTO_PUSH = "AutoPushSpellToActionBar"
 
 -- Work that arrived during combat and waits for PLAYER_REGEN_ENABLED.
 local pending
@@ -370,6 +373,23 @@ function ns.SetInAddOnsMenu(shown)
     ns.db.profile.minimap.showInCompartment = shown
 end
 
+-- The mark records that SpecSwap wrote the 0, so a cleared checkbox restores
+-- only what it changed and leaves a 0 the player set by console alone.
+local function ApplyAutoPush()
+    if ns.db.profile.blockAutoPush then
+        SetCVarIfChanged(CVAR_AUTO_PUSH, false)
+        ns.db.char.autoPushTurnedOff = true
+    elseif ns.db.char.autoPushTurnedOff then
+        SetCVarIfChanged(CVAR_AUTO_PUSH, true)
+        ns.db.char.autoPushTurnedOff = false
+    end
+end
+
+function ns.SetAutoPushBlocked(blocked)
+    ns.db.profile.blockAutoPush = blocked
+    ApplyAutoPush()
+end
+
 -- Another profile means another table, which the button must be pointed at
 -- first so that its later writes land in the active profile. Refresh leaves
 -- the AddOns menu entry alone.
@@ -378,6 +398,7 @@ local function OnProfileChanged()
     LibStub("LibDBIcon-1.0"):Refresh(TITLE, settings)
     ns.SetInAddOnsMenu(settings.showInCompartment)
     ns.ApplyCurrent()
+    ApplyAutoPush()
 end
 
 local frame = CreateFrame("Frame")
@@ -415,6 +436,9 @@ frame:SetScript("OnEvent", function(self, event, ...)
                 lastGroup = group
             end
             C_Timer.After(0, ns.ApplyCurrent)
+            -- A CVar written before the game has loaded them is overwritten by
+            -- the loaded value.
+            EventUtil.ContinueOnVariablesLoaded(ApplyAutoPush)
         end
     elseif event == "EDIT_MODE_LAYOUTS_UPDATED" then
         self:UnregisterEvent("EDIT_MODE_LAYOUTS_UPDATED")
@@ -469,6 +493,16 @@ local function DescribeSpec(specKey)
     return #parts > 0 and table.concat(parts, "; ") or "nothing to swap"
 end
 
+local function DescribeAutoPush()
+    local value = C_CVar.GetCVar(CVAR_AUTO_PUSH)
+    if value == nil then
+        return "Action Bars: unknown setting " .. CVAR_AUTO_PUSH .. "."
+    elseif value == "0" then
+        return "Action Bars: the game does not add spells to your action bars."
+    end
+    return "Action Bars: the game adds spells to your action bars."
+end
+
 local function PrintStatus()
     local active = ns.ActiveGroup()
     for group, specKey in ipairs(ns.SPEC_KEYS) do
@@ -478,6 +512,7 @@ local function PrintStatus()
         end
         ns.Print(("%s: %s"):format(name, DescribeSpec(specKey)))
     end
+    ns.Print(DescribeAutoPush())
 end
 
 SLASH_SPECSWAPFOREVER1 = "/ssf"

@@ -1,8 +1,9 @@
 local Wow = dofile("tests/wow.lua")
 
-local function LoggedIn(profile, profiles)
+local function LoggedIn(profile, profiles, extra)
     local game = Wow.Load({
         profiles = profiles,
+        cvars = extra and extra.cvars,
         sets = { [3] = { name = "resto" }, [5] = { name = "Feral" }, [7] = { name = "PvP" } },
         layouts = { "Heal", "Cat" },
         profile = profile or {},
@@ -12,7 +13,10 @@ local function LoggedIn(profile, profiles)
     return game
 end
 
--- A new client that loads the saved profile of the old one, as /reload does.
+local function AutoPushCheckbox(game)
+    return game.settings.SpecSwapForever_blockAutoPush
+end
+
 local function Reload(game)
     Wow.Unload()
     return LoggedIn(game.db.profile)
@@ -33,6 +37,7 @@ describe("the options page", function()
         assert.are.same({
             "Interface",
             "Show minimap button", "Show in AddOns menu",
+            "Action Bars", "Don't add spells to action bars",
             "Primary Spec",
             "Equipment set", "Edit Mode layout", "Cooldown Manager", "Personal Resource Display",
             "Secondary Spec",
@@ -451,6 +456,8 @@ describe("the launcher", function()
           tooltip = "Toggles showing the minimap button.\n\nHidingBar overrides this unless Auto show/hide is on for this button in HidingBar." },
         { index = 3, name = "Show in AddOns menu", checkbox = MenuCheckbox,
           tooltip = "Toggles showing SpecSwap: Forever in the AddOns menu." },
+        { index = 5, name = "Don't add spells to action bars", checkbox = AutoPushCheckbox,
+          tooltip = "Stops the game from putting spells on your action bars when you change spec or learn a new spell. Your bars and macros stay as you set them up.\n\nApplies to every character on this profile." },
     }
     for _, case in ipairs(ROWS) do
         it(("puts %s as row %d of the page, with its tooltip"):format(case.name, case.index), function()
@@ -464,4 +471,85 @@ describe("the launcher", function()
             assert.are.equal(case.tooltip, row.setting.tooltip)
         end)
     end
+
+    it("puts the Action Bars header as row 4, above a checkbox that is cleared", function()
+        local game = LoggedIn()
+
+        assert.are.equal("header", game.optionsPage[4].kind)
+        assert.are.equal("Action Bars", game.optionsPage[4].name)
+        assert.is_false(AutoPushCheckbox(game):GetValue())
+    end)
+end)
+
+describe("the Don't add spells to action bars checkbox", function()
+    local CVAR_OFF = { cvars = { AutoPushSpellToActionBar = "0" } }
+
+    describe("when checked", function()
+        it("sets the CVar to 0, marks the character, and stores the choice", function()
+            local game = LoggedIn()
+
+            AutoPushCheckbox(game):SetValue(true)
+
+            assert.are.equal("0", game.cvars.AutoPushSpellToActionBar)
+            assert.is_true(game.db.char.autoPushTurnedOff)
+            assert.is_true(game.db.profile.blockAutoPush)
+            assert.is_true(AutoPushCheckbox(game):GetValue())
+            assert.are.same({}, game.printed)
+        end)
+
+        it("leaves a CVar the player already set to 0 and marks the character", function()
+            local game = LoggedIn(nil, nil, CVAR_OFF)
+
+            AutoPushCheckbox(game):SetValue(true)
+
+            assert.are.equal("0", game.cvars.AutoPushSpellToActionBar)
+            assert.is_true(game.db.char.autoPushTurnedOff)
+        end)
+    end)
+
+    describe("when cleared again", function()
+        it("sets the CVar back to 1 and clears the mark", function()
+            local game = LoggedIn()
+            AutoPushCheckbox(game):SetValue(true)
+            assert.are.equal("0", game.cvars.AutoPushSpellToActionBar)
+
+            AutoPushCheckbox(game):SetValue(false)
+
+            assert.are.equal("1", game.cvars.AutoPushSpellToActionBar)
+            assert.is_false(game.db.char.autoPushTurnedOff)
+            assert.is_false(AutoPushCheckbox(game):GetValue())
+        end)
+
+        it("turns a 0 the player set before checking into 1", function()
+            local game = LoggedIn(nil, nil, CVAR_OFF)
+            AutoPushCheckbox(game):SetValue(true)
+            assert.is_true(game.db.char.autoPushTurnedOff)
+
+            AutoPushCheckbox(game):SetValue(false)
+
+            assert.are.equal("1", game.cvars.AutoPushSpellToActionBar)
+            assert.is_false(game.db.char.autoPushTurnedOff)
+        end)
+    end)
+
+    describe("with Defaults", function()
+        it("is cleared by default", function()
+            local game = LoggedIn()
+
+            assert.is_false(AutoPushCheckbox(game).default)
+        end)
+
+        it("applies the cleared rule when a checked box is set to its default", function()
+            local game = LoggedIn()
+            local setting = AutoPushCheckbox(game)
+            setting:SetValue(true)
+            assert.are.equal("0", game.cvars.AutoPushSpellToActionBar)
+
+            setting:SetValue(setting.default)
+
+            assert.are.equal("1", game.cvars.AutoPushSpellToActionBar)
+            assert.is_false(game.db.char.autoPushTurnedOff)
+            assert.is_false(setting:GetValue())
+        end)
+    end)
 end)
