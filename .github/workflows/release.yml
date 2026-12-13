@@ -11,9 +11,11 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+
     env:
       CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
       GH_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
     steps:
       - uses: actions/checkout@v7
         with:
@@ -21,6 +23,7 @@ jobs:
 
       - name: Build the CurseForge changelog from CHANGELOG.md
         run: awk -v version="$GITHUB_REF_NAME" -f .github/release-notes.awk CHANGELOG.md > RELEASE_NOTES.md
+
       - uses: BigWigsMods/packager@v2
 
       - name: Empty the GitHub release text
