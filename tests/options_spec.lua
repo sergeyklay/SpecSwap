@@ -447,7 +447,7 @@ describe("the launcher", function()
 
     local ROWS = {
         { index = 1, name = "Show minimap button", checkbox = MinimapCheckbox,
-          tooltip = "Toggles showing the minimap button." },
+          tooltip = "Toggles showing the minimap button.\n\nHidingBar overrides this unless Auto show/hide is on for this button in HidingBar." },
         { index = 2, name = "Show in AddOns menu", checkbox = MenuCheckbox,
           tooltip = "Toggles showing SpecSwap: Forever in the AddOns menu." },
     }
