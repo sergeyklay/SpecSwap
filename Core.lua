@@ -37,6 +37,10 @@ local lastGroup
 
 local requestedSet
 
+-- Switching spec is itself a cast, and the game reports the new spec
+-- before that cast has ended.
+local gearAfterCast
+
 function ns.Print(message)
     print("|cff33ff99SpecSwap:|r " .. message)
 end
@@ -133,8 +137,12 @@ local function EquipSet(setName)
     if itemsMissing then
         ns.Print(('equipment set "%s": %d item(s) not in your bags.'):format(setName, numLost))
     end
-    -- Blizzard's equipment manager refuses a set in the same two cases.
-    if C_EquipmentSet.EquipmentSetContainsLockedItems(setID) or UnitCastingInfo("player") then
+    -- Equipping during a cast would interrupt it.
+    if UnitCastingInfo("player") then
+        gearAfterCast = true
+        return
+    end
+    if C_EquipmentSet.EquipmentSetContainsLockedItems(setID) then
         ns.Print(('equipment set "%s": %s'):format(setName, ERR_CLIENT_LOCKED_OUT))
         return
     end
@@ -289,6 +297,7 @@ frame:RegisterEvent("ACTIVE_TALENT_GROUP_CHANGED")
 frame:RegisterEvent("PLAYER_REGEN_ENABLED")
 frame:RegisterEvent("EQUIPMENT_SETS_CHANGED")
 frame:RegisterEvent("EQUIPMENT_SWAP_FINISHED")
+frame:RegisterUnitEvent("UNIT_SPELLCAST_STOP", "player")
 frame:SetScript("OnEvent", function(self, event, ...)
     if event == "ADDON_LOADED" then
         if ... ~= addonName then
@@ -328,6 +337,10 @@ frame:SetScript("OnEvent", function(self, event, ...)
         if ns.db then
             FollowEquipmentSetRenames()
         end
+    elseif event == "UNIT_SPELLCAST_STOP" and gearAfterCast then
+        gearAfterCast = nil
+        -- The cast is still reported until this event has been handled.
+        C_Timer.After(0, function() ns.Apply(ns.ActiveGroup(), true) end)
     elseif event == "PLAYER_REGEN_ENABLED" and pending then
         local work = pending
         pending = nil

@@ -85,6 +85,7 @@ function Wow.Load(options)
     CreateFrame = function()
         frame = {
             RegisterEvent = function(_, event) game.registered[event] = true end,
+            RegisterUnitEvent = function(_, event) game.registered[event] = true end,
             UnregisterEvent = function(_, event) game.registered[event] = nil end,
             SetScript = function(self, _, script) self.script = script end,
         }
