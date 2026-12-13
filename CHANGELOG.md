@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Switching spec equips the spec's equipment set again. Since 1.2.1 the set was refused because the spec switch is itself a cast; it is now equipped when a cast ends.
+
 ## [1.3.0] - 2026-12-12
 
 ### Added

@@ -53,14 +53,25 @@ describe("a spec change", function()
         assert.are.same({}, game.usedSets)
     end)
 
-    it("does not try to equip while casting and says why", function()
+    it("equips when the spec switch cast ends, not during it", function()
         local game = LoggedIn()
         game.casting = true
 
         game.SwitchSpec(2)
+        assert.are.same({}, game.usedSets)
+        game.casting = false
+        game.Fire("UNIT_SPELLCAST_STOP", "player")
+
+        assert.are.same({ 5 }, game.usedSets)
+        assert.are.same({}, game.printed)
+    end)
+
+    it("does not equip when an unrelated cast ends", function()
+        local game = LoggedIn()
+
+        game.Fire("UNIT_SPELLCAST_STOP", "player")
 
         assert.are.same({}, game.usedSets)
-        assert.is_true(game.Printed([["Feral": You can't do that right now.]]))
     end)
 
     it("does not try to equip a set with locked items and says why", function()
