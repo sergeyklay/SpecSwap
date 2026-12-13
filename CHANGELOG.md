@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A Don't add spells to action bars option keeps the game from rearranging your action bars when you change spec, so your bars and macros stay as you set them up. New spells you learn are not added to your bars either.
+
 ## [1.4.0] - 2026-12-13
 
 ### Added
