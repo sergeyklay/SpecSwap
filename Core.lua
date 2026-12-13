@@ -14,6 +14,7 @@ ns.defaults = {
         layout = {},
         cooldownManager = {},
         resourceDisplay = {},
+        minimap = { hide = false, showInCompartment = true },
     },
     char = {
         knownSets = {},
@@ -290,6 +291,95 @@ function ns.ApplyCurrent()
     ns.Apply(ns.ActiveGroup(), false)
 end
 
+local SPEC_NAMES = { [1] = "Primary Spec", [2] = "Secondary Spec" }
+local TITLE = "SpecSwap: Forever"
+
+local function OtherGroup()
+    return 3 - ns.ActiveGroup()
+end
+
+local function SwitchRefusal(group)
+    if group == 2 and not (GetNumSpecGroups() > 1) then
+        return "you don't have a Secondary Spec."
+    end
+    if group == ns.ActiveGroup() then
+        return SPEC_NAMES[group] .. " is already active."
+    end
+    if InCombatLockdown() then
+        return "can't switch spec in combat."
+    end
+end
+
+local function RequestSwitch(group)
+    local refusal = SwitchRefusal(group)
+    if refusal then
+        ns.Print(refusal)
+        return
+    end
+    C_SpecializationInfo.SetActiveSpecGroup(group)
+end
+
+local function OnLauncherClick(_, buttonName)
+    if buttonName == "RightButton" then
+        ns.OpenOptions()
+    else
+        RequestSwitch(OtherGroup())
+    end
+end
+
+local function OnLauncherTooltip(tooltip)
+    tooltip:SetText(TITLE)
+    tooltip:AddLine("Active spec: " .. SPEC_NAMES[ns.ActiveGroup()])
+    tooltip:AddLine("Left-click: switch to " .. SPEC_NAMES[OtherGroup()])
+    tooltip:AddLine("Right-click: open options")
+end
+
+-- LibDBIcon reads and writes the table it is given: hide, minimapPos and
+-- showInCompartment. The minimap button and the AddOns menu entry both come
+-- from this one registration.
+local function RegisterLauncher()
+    local launcher = LibStub("LibDataBroker-1.1"):NewDataObject(TITLE, {
+        type = "launcher",
+        icon = C_AddOns.GetAddOnMetadata(addonName, "IconTexture"),
+        OnClick = OnLauncherClick,
+        OnTooltipShow = OnLauncherTooltip,
+    })
+    LibStub("LibDBIcon-1.0"):Register(TITLE, launcher, ns.db.profile.minimap)
+end
+
+-- LibDBIcon's Show and Hide leave the saved value to the caller.
+function ns.SetMinimapButtonShown(shown)
+    ns.db.profile.minimap.hide = not shown
+    local icon = LibStub("LibDBIcon-1.0")
+    if shown then
+        icon:Show(TITLE)
+    else
+        icon:Hide(TITLE)
+    end
+end
+
+-- Removing the entry makes LibDBIcon store nil, which AceDB fills with the
+-- default true at the next load, so the value is written back as false.
+function ns.SetInAddOnsMenu(shown)
+    local icon = LibStub("LibDBIcon-1.0")
+    if shown then
+        icon:AddButtonToCompartment(TITLE)
+    else
+        icon:RemoveButtonFromCompartment(TITLE)
+    end
+    ns.db.profile.minimap.showInCompartment = shown
+end
+
+-- Another profile means another table, which the button must be pointed at
+-- first so that its later writes land in the active profile. Refresh leaves
+-- the AddOns menu entry alone.
+local function OnProfileChanged()
+    local settings = ns.db.profile.minimap
+    LibStub("LibDBIcon-1.0"):Refresh(TITLE, settings)
+    ns.SetInAddOnsMenu(settings.showInCompartment)
+    ns.ApplyCurrent()
+end
+
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -306,9 +396,9 @@ frame:SetScript("OnEvent", function(self, event, ...)
         self:UnregisterEvent("ADDON_LOADED")
         ns.db = LibStub("AceDB-3.0"):New("SpecSwapForeverDB", ns.defaults)
         MigrateSettings(ns.db)
-        ns.db.RegisterCallback(ns, "OnProfileChanged", ns.ApplyCurrent)
-        ns.db.RegisterCallback(ns, "OnProfileCopied", ns.ApplyCurrent)
-        ns.db.RegisterCallback(ns, "OnProfileReset", ns.ApplyCurrent)
+        ns.db.RegisterCallback(ns, "OnProfileChanged", OnProfileChanged)
+        ns.db.RegisterCallback(ns, "OnProfileCopied", OnProfileChanged)
+        ns.db.RegisterCallback(ns, "OnProfileReset", OnProfileChanged)
         ns.SetupOptions()
         if EditModeManagerFrame then
             FollowLayoutRenames()
@@ -316,6 +406,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
         end
         -- Edit Mode layouts arrive after login; apply once they are known.
         self:RegisterEvent("EDIT_MODE_LAYOUTS_UPDATED")
+        RegisterLauncher()
     elseif event == "PLAYER_ENTERING_WORLD" then
         local isInitialLogin, isReloadingUi = ...
         if isInitialLogin or isReloadingUi then
@@ -396,6 +487,12 @@ SlashCmdList.SPECSWAPFOREVER = function(message)
         ns.Apply(ns.ActiveGroup(), true)
     elseif message == "status" then
         PrintStatus()
+    elseif message == "swap" then
+        RequestSwitch(OtherGroup())
+    elseif message == "primary" or message == "1" then
+        RequestSwitch(1)
+    elseif message == "secondary" or message == "2" then
+        RequestSwitch(2)
     else
         ns.OpenOptions()
     end

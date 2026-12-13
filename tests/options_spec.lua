@@ -1,7 +1,8 @@
 local Wow = dofile("tests/wow.lua")
 
-local function LoggedIn(profile)
+local function LoggedIn(profile, profiles)
     local game = Wow.Load({
+        profiles = profiles,
         sets = { [3] = { name = "resto" }, [5] = { name = "Feral" }, [7] = { name = "PvP" } },
         layouts = { "Heal", "Cat" },
         profile = profile or {},
@@ -9,6 +10,12 @@ local function LoggedIn(profile)
     })
     game.LogIn()
     return game
+end
+
+-- A new client that loads the saved profile of the old one, as /reload does.
+local function Reload(game)
+    Wow.Unload()
+    return LoggedIn(game.db.profile)
 end
 
 after_each(function()
@@ -24,6 +31,7 @@ describe("the options page", function()
         end
 
         assert.are.same({
+            "Show minimap button", "Show in AddOns menu",
             "Primary Spec",
             "Equipment set", "Edit Mode layout", "Cooldown Manager", "Personal Resource Display",
             "Secondary Spec",
@@ -99,4 +107,360 @@ describe("the options page", function()
         assert.are.same({ name = "Profiles", parent = game.category.GetID() }, game.subcategory)
         assert.are.equal(game.category.GetID(), game.openedCategory)
     end)
+end)
+
+describe("the launcher", function()
+    local TITLE = "SpecSwap: Forever"
+    local OFF = { hide = true, showInCompartment = false }
+    local PROFILES = { Off = { minimap = OFF }, On = {} }
+
+    local function Button(game)
+        local button = game.MinimapButton()
+        assert.is_not_nil(button, "no launcher was registered")
+        return button
+    end
+
+    local function MinimapCheckbox(game)
+        return game.settings.SpecSwapForever_minimapButton
+    end
+
+    local function MenuCheckbox(game)
+        return game.settings.SpecSwapForever_addOnsMenu
+    end
+
+    local function LoggedInOff(profiles)
+        local game = LoggedIn({ minimap = OFF }, profiles)
+        assert.are.same(OFF, game.db.profile.minimap, "the saved Off table was replaced at login")
+        return game
+    end
+
+    describe("with nothing saved", function()
+        it("shows the minimap button", function()
+            local game = LoggedIn()
+
+            assert.is_true(Button(game).shown)
+        end)
+
+        it("lists the AddOns menu entry once", function()
+            local game = LoggedIn()
+
+            assert.are.equal(1, #game.compartmentEntries)
+            assert.are.equal(Button(game).compartmentData, game.compartmentEntries[1])
+            assert.are.equal(TITLE, game.compartmentEntries[1].text)
+        end)
+
+        it("registers one launcher with the TOC icon", function()
+            local game = LoggedIn()
+            local icon = C_AddOns.GetAddOnMetadata("SpecSwapForever", "IconTexture")
+            local entry = game.compartmentEntries[1]
+            assert.is_not_nil(entry, "no AddOns menu entry")
+
+            assert.is_not_nil(icon)
+            assert.are.equal("launcher", game.Launcher().type)
+            assert.are.equal(icon, game.Launcher().icon)
+            assert.are.equal(icon, entry.icon)
+            assert.is_function(game.Launcher().OnClick)
+            assert.is_function(game.Launcher().OnTooltipShow)
+        end)
+
+        it("registers the launcher with the profile's minimap table", function()
+            local game = LoggedIn()
+
+            assert.are.equal(game.db.profile.minimap, Button(game).db)
+        end)
+
+        local CHECKBOXES = {
+            { name = "Show minimap button", checkbox = MinimapCheckbox },
+            { name = "Show in AddOns menu", checkbox = MenuCheckbox },
+        }
+        for _, case in ipairs(CHECKBOXES) do
+            it(("checks %s and defaults it to checked"):format(case.name), function()
+                local game = LoggedIn()
+
+                assert.is_true(case.checkbox(game):GetValue())
+                assert.is_true(case.checkbox(game).default)
+            end)
+        end
+    end)
+
+    local TOC_FIELDS = { "AddonCompartmentFunc", "AddonCompartmentFuncOnEnter", "AddonCompartmentFuncOnLeave" }
+    for _, field in ipairs(TOC_FIELDS) do
+        it(("leaves %s out of the TOC"):format(field), function()
+            LoggedIn()
+
+            assert.is_nil(C_AddOns.GetAddOnMetadata("SpecSwapForever", field))
+        end)
+    end
+
+    describe("with both options saved off", function()
+        it("hides the minimap button", function()
+            local game = LoggedInOff()
+
+            assert.is_false(Button(game).shown)
+        end)
+
+        it("lists no AddOns menu entry", function()
+            local game = LoggedInOff()
+
+            assert.is_nil(Button(game).compartmentData)
+            assert.are.same({}, game.compartmentEntries)
+        end)
+
+        it("clears the minimap checkbox", function()
+            local game = LoggedInOff()
+
+            assert.is_false(MinimapCheckbox(game):GetValue())
+        end)
+
+        it("clears the AddOns menu checkbox", function()
+            local game = LoggedInOff()
+
+            assert.is_false(MenuCheckbox(game):GetValue())
+        end)
+    end)
+
+    describe("with only hide saved", function()
+        it("hides the button and still lists the entry", function()
+            local game = LoggedIn({ minimap = { hide = true } })
+            assert.is_true(game.db.profile.minimap.hide)
+
+            assert.is_false(Button(game).shown)
+            assert.is_not_nil(Button(game).compartmentData)
+            assert.is_true(MenuCheckbox(game):GetValue())
+        end)
+    end)
+
+    describe("with only showInCompartment saved off", function()
+        it("shows the button and lists no entry", function()
+            local game = LoggedIn({ minimap = { showInCompartment = false } })
+            assert.is_false(game.db.profile.minimap.showInCompartment)
+
+            assert.is_true(Button(game).shown)
+            assert.is_nil(Button(game).compartmentData)
+            assert.is_true(MinimapCheckbox(game):GetValue())
+        end)
+    end)
+
+    describe("the minimap checkbox", function()
+        it("hides the button at once and stores hide", function()
+            local game = LoggedIn()
+
+            MinimapCheckbox(game):SetValue(false)
+
+            assert.is_true(game.db.profile.minimap.hide)
+            assert.is_false(Button(game).shown)
+            assert.is_false(MinimapCheckbox(game):GetValue())
+        end)
+
+        it("leaves the AddOns menu entry listed when it hides the button", function()
+            local game = LoggedIn()
+
+            MinimapCheckbox(game):SetValue(false)
+
+            assert.are.equal(1, #game.compartmentEntries)
+            assert.is_true(game.db.profile.minimap.showInCompartment)
+        end)
+
+        it("shows the button at once and stores hide as false", function()
+            local game = LoggedIn({ minimap = { hide = true } })
+
+            MinimapCheckbox(game):SetValue(true)
+
+            assert.is_false(game.db.profile.minimap.hide)
+            assert.is_true(Button(game).shown)
+            assert.is_true(MinimapCheckbox(game):GetValue())
+        end)
+
+        it("leaves the AddOns menu entry removed when it shows the button", function()
+            local game = LoggedInOff()
+
+            MinimapCheckbox(game):SetValue(true)
+
+            assert.are.same({}, game.compartmentEntries)
+            assert.is_false(game.db.profile.minimap.showInCompartment)
+        end)
+
+        it("keeps the button hidden after a reload", function()
+            local game = LoggedIn()
+            MinimapCheckbox(game):SetValue(false)
+
+            local reloaded = Reload(game)
+
+            assert.is_false(Button(reloaded).shown)
+            assert.is_false(MinimapCheckbox(reloaded):GetValue())
+        end)
+    end)
+
+    describe("the AddOns menu checkbox", function()
+        it("removes the entry at once and stores false, not nil", function()
+            local game = LoggedIn()
+
+            MenuCheckbox(game):SetValue(false)
+
+            assert.is_nil(Button(game).compartmentData)
+            assert.are.same({}, game.compartmentEntries)
+            assert.is_false(game.db.profile.minimap.showInCompartment)
+            assert.is_false(MenuCheckbox(game):GetValue())
+        end)
+
+        it("leaves the minimap button shown when it removes the entry", function()
+            local game = LoggedIn()
+
+            MenuCheckbox(game):SetValue(false)
+
+            assert.is_true(Button(game).shown)
+            assert.is_false(game.db.profile.minimap.hide)
+        end)
+
+        it("keeps the entry removed after a reload", function()
+            local game = LoggedIn()
+            MenuCheckbox(game):SetValue(false)
+
+            local reloaded = Reload(game)
+
+            assert.are.same({}, reloaded.compartmentEntries)
+            assert.is_false(MenuCheckbox(reloaded):GetValue())
+        end)
+
+        it("adds the entry at once and stores true", function()
+            local game = LoggedInOff()
+
+            MenuCheckbox(game):SetValue(true)
+
+            assert.are.equal(1, #game.compartmentEntries)
+            assert.are.equal(Button(game).compartmentData, game.compartmentEntries[1])
+            assert.is_true(game.db.profile.minimap.showInCompartment)
+            assert.is_true(MenuCheckbox(game):GetValue())
+        end)
+
+        it("leaves the minimap button hidden when it adds the entry", function()
+            local game = LoggedInOff()
+
+            MenuCheckbox(game):SetValue(true)
+
+            assert.is_false(Button(game).shown)
+            assert.is_true(game.db.profile.minimap.hide)
+        end)
+
+        it("lists the entry once when the box is cleared and checked again", function()
+            local game = LoggedIn()
+
+            MenuCheckbox(game):SetValue(false)
+            MenuCheckbox(game):SetValue(true)
+
+            assert.are.equal(1, #game.compartmentEntries)
+            assert.is_true(game.db.profile.minimap.showInCompartment)
+        end)
+    end)
+
+    describe("a profile change", function()
+        local TO_OFF = {
+            { change = "SetProfile Off", run = function(game) game.SetProfile("Off") end },
+            { change = "CopyProfile Off", run = function(game) game.CopyProfile("Off") end },
+        }
+        for _, case in ipairs(TO_OFF) do
+            it(("hides the button and removes the entry after %s from the default"):format(case.change),
+                function()
+                    local game = LoggedIn(nil, PROFILES)
+
+                    case.run(game)
+
+                    assert.is_false(Button(game).shown)
+                    assert.is_nil(Button(game).compartmentData)
+                    assert.are.same({}, game.compartmentEntries)
+                    assert.is_false(game.db.profile.minimap.showInCompartment)
+                    assert.are.equal(game.db.profile.minimap, Button(game).db)
+                end)
+        end
+
+        local TO_ON = {
+            { change = "SetProfile On", run = function(game) game.SetProfile("On") end },
+            { change = "CopyProfile On", run = function(game) game.CopyProfile("On") end },
+            { change = "ResetProfile", run = function(game) game.ResetProfile() end },
+        }
+        for _, case in ipairs(TO_ON) do
+            it(("shows the button and lists the entry once after %s from Off"):format(case.change),
+                function()
+                    local game = LoggedInOff(PROFILES)
+
+                    case.run(game)
+
+                    assert.is_true(Button(game).shown)
+                    assert.are.equal(1, #game.compartmentEntries)
+                    assert.are.equal(Button(game).compartmentData, game.compartmentEntries[1])
+                    assert.is_true(game.db.profile.minimap.showInCompartment)
+                    assert.are.equal(game.db.profile.minimap, Button(game).db)
+                end)
+        end
+
+        it("lists the entry once after ResetProfile from the default", function()
+            local game = LoggedIn()
+
+            game.ResetProfile()
+
+            assert.are.equal(1, #game.compartmentEntries)
+            assert.is_true(Button(game).shown)
+        end)
+
+        it("points the button at the replaced table after ResetProfile from the default", function()
+            local game = LoggedIn()
+            local before = game.db.profile.minimap
+
+            game.ResetProfile()
+
+            assert.are_not.equal(before, game.db.profile.minimap)
+            assert.are.equal(game.db.profile.minimap, Button(game).db)
+        end)
+
+        it("leaves the table of the profile it left as it was after SetProfile from the default", function()
+            local game = LoggedIn(nil, PROFILES)
+
+            game.SetProfile("Off")
+
+            assert.are.same({ hide = false, showInCompartment = true }, game.db.profiles.Default.minimap)
+        end)
+
+        it("leaves the table of the profile it left as it was after SetProfile from Off", function()
+            local game = LoggedInOff(PROFILES)
+
+            game.SetProfile("On")
+
+            assert.are.same(OFF, game.db.profiles.Default.minimap)
+        end)
+
+        it("applies the new profile's settings for the active spec after SetProfile", function()
+            local game = LoggedIn(nil, { Cat = { layout = { primary = "Cat" } } })
+
+            game.SetProfile("Cat")
+
+            assert.are.equal(game.LayoutIndex("Cat"), game.activeLayout)
+        end)
+
+        it("applies the new profile's settings for the active spec after CopyProfile", function()
+            local game = LoggedIn(nil, { Cat = { layout = { primary = "Cat" } } })
+
+            game.CopyProfile("Cat")
+
+            assert.are.equal(game.LayoutIndex("Cat"), game.activeLayout)
+        end)
+    end)
+
+    local ROWS = {
+        { index = 1, name = "Show minimap button", checkbox = MinimapCheckbox,
+          tooltip = "Toggles showing the minimap button." },
+        { index = 2, name = "Show in AddOns menu", checkbox = MenuCheckbox,
+          tooltip = "Toggles showing SpecSwap: Forever in the AddOns menu." },
+    }
+    for _, case in ipairs(ROWS) do
+        it(("puts %s as row %d of the page, with its tooltip"):format(case.name, case.index), function()
+            local game = LoggedIn()
+
+            local row = game.optionsPage[case.index]
+
+            assert.are.equal("checkbox", row.kind)
+            assert.are.equal(case.name, row.name)
+            assert.are.equal(case.checkbox(game), row.setting)
+            assert.are.equal(case.tooltip, row.setting.tooltip)
+        end)
+    end
 end)

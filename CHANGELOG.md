@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Slash commands to switch spec: `/ssf swap`, `/ssf primary` (`/ssf 1`), `/ssf secondary` (`/ssf 2`).
+- A minimap button and an AddOns menu entry to switch spec, each with an option to hide it.
+
 ## [1.3.1] - 2026-12-13
 
 ### Fixed

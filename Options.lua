@@ -82,8 +82,21 @@ local function AddDropdown(category, spec, feature)
     Settings.CreateDropdown(category, setting, GetOptions, feature.tooltip)
 end
 
+local function AddCheckbox(category, key, name, tooltip, GetValue, SetValue)
+    local setting = Settings.RegisterProxySetting(category, addonName .. "_" .. key,
+        Settings.VarType.Boolean, name, true, GetValue, SetValue)
+    Settings.CreateCheckbox(category, setting, tooltip)
+end
+
 function ns.SetupOptions()
     local category, layout = Settings.RegisterVerticalLayoutCategory(TITLE)
+
+    AddCheckbox(category, "minimapButton", "Show minimap button",
+        "Toggles showing the minimap button.",
+        function() return not ns.db.profile.minimap.hide end, ns.SetMinimapButtonShown)
+    AddCheckbox(category, "addOnsMenu", "Show in AddOns menu",
+        "Toggles showing " .. TITLE .. " in the AddOns menu.",
+        function() return ns.db.profile.minimap.showInCompartment end, ns.SetInAddOnsMenu)
 
     for _, spec in ipairs(SPECS) do
         layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(spec.name))
