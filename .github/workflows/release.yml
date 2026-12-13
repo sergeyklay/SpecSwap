@@ -17,12 +17,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0  # the packager reads the version from the tags
+          fetch-depth: 0
+
       - name: Build the CurseForge changelog from CHANGELOG.md
         run: awk -v version="$GITHUB_REF_NAME" -f .github/release-notes.awk CHANGELOG.md > RELEASE_NOTES.md
       - uses: BigWigsMods/packager@v2
-      # The packager posts its changelog to the GitHub release as well, and
-      # has no option to skip that for GitHub alone.
+
       - name: Empty the GitHub release text
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
