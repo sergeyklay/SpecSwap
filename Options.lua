@@ -91,6 +91,7 @@ end
 function ns.SetupOptions()
     local category, layout = Settings.RegisterVerticalLayoutCategory(TITLE)
 
+    layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Interface"))
     AddCheckbox(category, "minimapButton", "Show minimap button",
         "Toggles showing the minimap button.\n\nHidingBar overrides this unless Auto show/hide is on for this button in HidingBar.",
         function() return not ns.db.profile.minimap.hide end, ns.SetMinimapButtonShown)
