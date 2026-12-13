@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-13
+
 ### Fixed
 
 - Switching spec equips the spec's equipment set again. Since 1.2.1 the set was refused because the spec switch is itself a cast; it is now equipped when a cast ends.
@@ -60,7 +62,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Switching between Primary and Secondary Spec swaps the equipment set, the Edit Mode layout, and whether the Cooldown Manager and Personal Resource Display are shown, each chosen per spec.
 
-[Unreleased]: https://github.com/sergeyklay/SpecSwap/compare/1.3.0...HEAD
+[Unreleased]: https://github.com/sergeyklay/SpecSwap/compare/1.3.1...HEAD
+[1.3.1]: https://github.com/sergeyklay/SpecSwap/compare/1.3.0...1.3.1
 [1.3.0]: https://github.com/sergeyklay/SpecSwap/compare/1.2.1...1.3.0
 [1.2.1]: https://github.com/sergeyklay/SpecSwap/compare/1.2.0...1.2.1
 [1.2.0]: https://github.com/sergeyklay/SpecSwap/compare/1.1.0...1.2.0
