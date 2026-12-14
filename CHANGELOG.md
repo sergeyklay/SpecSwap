@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-14
+
 ### Added
 
 - A Mount section in the options wears Carrot on a Stick, and optionally gloves with Riding Skill and boots with Mithril Spurs, from your bags while you are mounted, and puts your own items back when you dismount. `/ssf status` lists the mount settings.
@@ -79,7 +81,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Switching between Primary and Secondary Spec swaps the equipment set, the Edit Mode layout, and whether the Cooldown Manager and Personal Resource Display are shown, each chosen per spec.
 
-[Unreleased]: https://github.com/sergeyklay/SpecSwap/compare/1.5.0...HEAD
+[Unreleased]: https://github.com/sergeyklay/SpecSwap/compare/1.6.0...HEAD
+[1.6.0]: https://github.com/sergeyklay/SpecSwap/compare/1.5.0...1.6.0
 [1.5.0]: https://github.com/sergeyklay/SpecSwap/compare/1.4.0...1.5.0
 [1.4.0]: https://github.com/sergeyklay/SpecSwap/compare/1.3.1...1.4.0
 [1.3.1]: https://github.com/sergeyklay/SpecSwap/compare/1.3.0...1.3.1
