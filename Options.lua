@@ -1,4 +1,4 @@
--- Built from Blizzard's own settings controls so the page matches the game's
+-- The settings page uses Blizzard's own controls so it matches the game's
 -- pages and shows up in search.
 
 local addonName, ns = ...

@@ -250,11 +250,12 @@ local function FindBagSlotByGUID(guid)
     end
 end
 
--- Only a general bag takes any item.
+local GENERAL_BAG_FAMILY = 0
+
 local function FirstBagWithFreeSlot()
     for bag = BACKPACK_CONTAINER, NUM_BAG_SLOTS do
         local freeSlots, bagFamily = C_Container.GetContainerNumFreeSlots(bag)
-        if freeSlots > 0 and bagFamily == 0 then
+        if freeSlots > 0 and bagFamily == GENERAL_BAG_FAMILY then
             return bag
         end
     end
@@ -840,7 +841,7 @@ local STATUS_FEATURES = {
     { key = "resourceDisplay", label = "Personal Resource Display" },
 }
 
---- Returns what the spec changes, in display order: { label, value, missing } per feature.
+--- Returns what the spec changes, in display order.
 function ns.SpecChanges(specKey)
     local changes = {}
     for _, feature in ipairs(STATUS_FEATURES) do

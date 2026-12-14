@@ -523,13 +523,11 @@ describe("the launcher", function()
         return game.Launcher().OnClick({}, buttonName)
     end
 
-    -- A mouse button other than the right one switches; nil is the button
-    -- name a caller that passes none sends.
     local SWITCHING_BUTTONS = {
         { name = "LeftButton", button = "LeftButton" },
         { name = "MiddleButton", button = "MiddleButton" },
         { name = "Button4", button = "Button4" },
-        { name = "nil", button = nil },
+        { name = "nil-button", button = nil },
     }
     for _, case in ipairs(SWITCHING_BUTTONS) do
         it(("switches to the Secondary Spec on a %s click and prints nothing"):format(case.name), function()
@@ -859,11 +857,11 @@ describe("the source of Core.lua", function()
         assert.are.same({ "SetCVarIfChanged" }, Owners(matches))
     end)
 
-    -- A match in the definition of a name is owned by the name itself.
     local function Callers(name)
         local callers = {}
         for _, owner in ipairs(Owners(MatchesWithOwner(ReadCore(), "%f[%w_]" .. name .. "%f[^%w_]"))) do
-            if owner ~= name then
+            local isOwnDefinition = owner == name
+            if not isOwnDefinition then
                 callers[#callers + 1] = owner
             end
         end

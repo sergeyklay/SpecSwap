@@ -110,8 +110,7 @@ local function RecordKinds(game)
     return table.concat(kinds, ", ")
 end
 
--- Any trigger after the put-back, so that SettleMountGear drops the records of gear that is off.
-local function NextTrigger(game)
+local function SettleMountGearAgain(game)
     game.Fire("PLAYER_ALIVE")
 end
 
@@ -309,7 +308,7 @@ describe("dismounting", function()
         game.Mount()
         game.Dismount()
 
-        NextTrigger(game)
+        SettleMountGearAgain(game)
 
         assert.are.equal("", RecordKinds(game))
     end)
@@ -516,10 +515,9 @@ describe("a spec switch while mounted", function()
             most13 = 1,
         },
         {
-            name = "lists the carrot for 14 and ignores 13",
+            name = "lists the carrot for 14 and ignores 13, so the put-back refills 13",
             set = function() return SetB({ [14] = C }, { [13] = true, [10] = true, [8] = true }) end,
             worn = "8=B0 10=G0 13=T1 14=C",
-            -- The swap moves the carrot out of 13 and the put-back fills it.
             most13 = 2,
         },
     }
@@ -635,7 +633,7 @@ describe("persistence", function()
 
         assert.are.equal(ORIGINAL_WORN, WornLine(game))
         assert.are.same({}, game.printed)
-        NextTrigger(game)
+        SettleMountGearAgain(game)
         assert.are.equal("", RecordKinds(game))
     end)
 
@@ -680,7 +678,7 @@ describe("persistence", function()
 
         local second = NewClient({ worn = SAVED_MOUNTED_WORN, bags = SAVED_MOUNTED_BAGS, char = {}, profile = sharedProfile })
         second.LogIn()
-        NextTrigger(second)
+        SettleMountGearAgain(second)
         second.Mount()
         second.Dismount()
 
@@ -775,7 +773,7 @@ describe("requests in flight", function()
         assert.are.equal(ORIGINAL_WORN, WornLine(game))
         assert.are.equal(ORIGINAL_BAG, BagLine(game))
         assert.are.equal(0, #game.pendingSwaps)
-        NextTrigger(game)
+        SettleMountGearAgain(game)
         assert.are.equal("", RecordKinds(game))
         assert.are.same({}, game.printed)
     end)
@@ -817,7 +815,7 @@ describe("requests in flight", function()
         local game = MountedInFlight()
 
         game.CompleteSwaps(true)
-        NextTrigger(game)
+        SettleMountGearAgain(game)
 
         assert.are.equal(ORIGINAL_WORN, WornLine(game))
         assert.are.equal("", RecordKinds(game))
@@ -919,7 +917,6 @@ describe("the invariant", function()
         return position[first] and position[second] and position[first] < position[second]
     end
 
-    -- A player cannot start the switch in combat or mount during its cast.
     local function PossibleOrder(order, dismounts)
         local at = Position(order)
         if at.mount and at.dismount and not Before(at, "mount", "dismount") then
@@ -934,12 +931,11 @@ describe("the invariant", function()
         if dismounts and at.switchBegin and not Before(at, "mount", "switchBegin") then
             return false
         end
-        if at.switchBegin and at.combatStart and at.combatStart < at.switchBegin
-            and not (at.combatEnd and at.combatEnd < at.switchBegin) then
-            return false
-        end
-        if at.switchBegin and at.mount and at.switchBegin < at.mount
-            and not (at.switchEnd and at.switchEnd < at.mount) then
+        local switchStartedInCombat = at.switchBegin and at.combatStart and at.combatStart < at.switchBegin
+            and not (at.combatEnd and at.combatEnd < at.switchBegin)
+        local mountedDuringSwitch = at.switchBegin and at.mount and at.switchBegin < at.mount
+            and not (at.switchEnd and at.switchEnd < at.mount)
+        if switchStartedInCombat or mountedDuringSwitch then
             return false
         end
         return true

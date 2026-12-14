@@ -207,9 +207,7 @@ function Wow.Load(options)
     }
     GetNumSpecGroups = function() return game.numSpecGroups end
 
-    -- Items live in game.worn[slot] and game.bags[bag].items[slot]. Every
-    -- change of gear exchanges what two locations hold, like the game's own
-    -- swap: a location is { worn = slot } or { bag = bag, slot = slot }.
+    -- Like the game, every change of gear exchanges what two locations hold.
     local function Key(location)
         return location.worn and ("worn:" .. location.worn) or (location.bag .. ":" .. location.slot)
     end
