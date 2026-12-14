@@ -1,11 +1,5 @@
--- SpecSwap: core logic.
--- Whenever the active spec changes (Primary or Secondary, from the Talents
--- window or anywhere else), the equipment set, Edit Mode layout, Cooldown
--- Manager and Personal Resource Display chosen for that spec are applied.
-
 local addonName, ns = ...
 
--- Talent group index to the key used in the saved settings.
 ns.SPEC_KEYS = { [1] = "primary", [2] = "secondary" }
 
 ns.defaults = {
@@ -16,24 +10,23 @@ ns.defaults = {
         resourceDisplay = {},
         minimap = { hide = false, showInCompartment = true },
         blockAutoPush = false,
+        ridingGear = false,
     },
     char = {
         knownSets = {},
         autoPushTurnedOff = false,
+        mountRecords = {},
     },
 }
 
--- The CVars Blizzard's own Forever UI reads; changing them shows or hides
--- the frames immediately.
+-- Blizzard's own UI reads these, so changing one shows or hides its frame at once.
 local CVAR_COOLDOWN_MANAGER = "cooldownViewerEnabled"
 local CVAR_RESOURCE_DISPLAY = "nameplateShowSelf"
 local CVAR_AUTO_PUSH = "AutoPushSpellToActionBar"
 
--- Work that arrived during combat and waits for PLAYER_REGEN_ENABLED.
-local pending
+local applyAfterCombat
 
--- A layout change that arrived while Edit Mode was open.
-local layoutDeferred
+local layoutAfterEditMode
 
 -- The game can report a talent group change while logging in, so gear
 -- follows this group rather than the event.
@@ -73,7 +66,6 @@ local function GetLayoutList()
     end
 end
 
--- In the order Edit Mode lists them.
 function ns.GetLayoutNames()
     local names = {}
     for _, layout in ipairs(GetLayoutList() or {}) do
@@ -110,9 +102,8 @@ local function ActivateLayout(layoutName)
     if not layouts then
         return
     end
-    -- Leave the layout alone while the player is editing it.
     if EditModeManagerFrame:IsEditModeActive() then
-        layoutDeferred = true
+        layoutAfterEditMode = true
         return
     end
     for index, layout in ipairs(layouts) do
@@ -127,6 +118,343 @@ local function ActivateLayout(layoutName)
     ns.Print(('Edit Mode layout "%s" not found.'):format(layoutName))
 end
 
+local CARROT_ITEM_ID = 11122
+local RIDING_SKILL_ENCHANT_ID = 930
+local MITHRIL_SPURS_ENCHANT_ID = 464
+
+local CARROT_SLOT_LABELS = { first = "First trinket slot", second = "Second trinket slot" }
+
+local MOUNT_KINDS = {
+    {
+        name = "carrot",
+        enabled = function() return ns.db.profile.carrotSlot ~= nil end,
+        putOnSlot = function()
+            return ns.db.profile.carrotSlot == "second" and INVSLOT_TRINKET2 or INVSLOT_TRINKET1
+        end,
+        slots = { INVSLOT_TRINKET1, INVSLOT_TRINKET2 },
+        itemID = CARROT_ITEM_ID,
+    },
+    {
+        name = "gloves",
+        enabled = function() return ns.db.profile.ridingGear end,
+        putOnSlot = function() return INVSLOT_HAND end,
+        slots = { INVSLOT_HAND },
+        enchantID = RIDING_SKILL_ENCHANT_ID,
+        equipLoc = "INVTYPE_HAND",
+    },
+    {
+        name = "boots",
+        enabled = function() return ns.db.profile.ridingGear end,
+        putOnSlot = function() return INVSLOT_FEET end,
+        slots = { INVSLOT_FEET },
+        enchantID = MITHRIL_SPURS_ENCHANT_ID,
+        equipLoc = "INVTYPE_FEET",
+    },
+}
+
+local putOnRequested = false
+local retryOnItemUnlocked = false
+local retryOnBagUpdate = false
+-- Bag contents are not reliable before the first BAG_UPDATE_DELAYED.
+local bagsSeen = false
+
+-- Armor and trinkets cannot change in combat, and a change during a cast would interrupt it.
+local function IsBlocked()
+    return (InCombatLockdown() or UnitAffectingCombat("player") or UnitCastingInfo("player")
+        or UnitIsDeadOrGhost("player")) and true or false
+end
+
+-- A taxi flight counts as not mounted, so the player's own gear is back on during it.
+local function IsMountedForSwap()
+    return IsMounted() and not UnitOnTaxi("player")
+end
+
+local function EnchantID(link)
+    return tonumber(link and link:match("|Hitem:%d*:(%d*)"))
+end
+
+local function MatchesKind(kind, itemID, link)
+    if not itemID then
+        return false
+    end
+    if kind.itemID then
+        return itemID == kind.itemID
+    end
+    return EnchantID(link) == kind.enchantID
+        and select(4, C_Item.GetItemInfoInstant(itemID)) == kind.equipLoc
+end
+
+local function WornGearSlot(kind)
+    for _, slot in ipairs(kind.slots) do
+        if MatchesKind(kind, GetInventoryItemID("player", slot), GetInventoryItemLink("player", slot)) then
+            return slot
+        end
+    end
+end
+
+local function GUIDAtLocation(location)
+    if C_Item.DoesItemExist(location) then
+        return C_Item.GetItemGUID(location)
+    end
+end
+
+local function GUIDAtBag(bag, slot)
+    return GUIDAtLocation(ItemLocation:CreateFromBagAndSlot(bag, slot))
+end
+
+local function GUIDAtEquipmentSlot(slot)
+    return GUIDAtLocation(ItemLocation:CreateFromEquipmentSlot(slot))
+end
+
+local function GUIDHeldSlot(kind, guid)
+    for _, slot in ipairs(kind.slots) do
+        if GUIDAtEquipmentSlot(slot) == guid then
+            return slot
+        end
+    end
+end
+
+local function BagSlots()
+    local bag, slot = BACKPACK_CONTAINER, 0
+    local size = C_Container.GetContainerNumSlots(bag)
+    return function()
+        while true do
+            slot = slot + 1
+            if slot <= size then
+                return bag, slot
+            end
+            bag = bag + 1
+            if bag > NUM_BAG_SLOTS then
+                return nil
+            end
+            slot, size = 0, C_Container.GetContainerNumSlots(bag)
+        end
+    end
+end
+
+-- An unbound item would open the bind confirmation, and a locked one is already part of another request.
+local function FirstCandidate(kind)
+    for bag, slot in BagSlots() do
+        local info = C_Container.GetContainerItemInfo(bag, slot)
+        if info and info.isBound and not info.isLocked and MatchesKind(kind, info.itemID, info.hyperlink) then
+            return bag, slot
+        end
+    end
+end
+
+local function FindBagSlotByGUID(guid)
+    for bag, slot in BagSlots() do
+        if GUIDAtBag(bag, slot) == guid then
+            return bag, slot
+        end
+    end
+end
+
+-- Only a general bag takes any item.
+local function FirstBagWithFreeSlot()
+    for bag = BACKPACK_CONTAINER, NUM_BAG_SLOTS do
+        local freeSlots, bagFamily = C_Container.GetContainerNumFreeSlots(bag)
+        if freeSlots > 0 and bagFamily == 0 then
+            return bag
+        end
+    end
+end
+
+-- The same cursor calls as Blizzard's EquipmentManager, which is how the game itself swaps an item from the bags into a slot.
+local function Equip(bag, bagSlot, invSlot)
+    ClearCursor()
+    C_Container.PickupContainerItem(bag, bagSlot)
+    if not CursorHasItem() then
+        return false
+    end
+    if not C_PaperDollInfo.CursorCanGoInSlot(invSlot) then
+        ClearCursor()
+        return false
+    end
+    PickupInventoryItem(invSlot)
+    return true
+end
+
+local function TakeOff(invSlot, bag)
+    ClearCursor()
+    PickupInventoryItem(invSlot)
+    if bag == BACKPACK_CONTAINER then
+        PutItemInBackpack()
+    else
+        PutItemInBag(bag + CONTAINER_BAG_OFFSET)
+    end
+end
+
+local function SwapInProgress(kind, record)
+    for _, slot in ipairs(kind.slots) do
+        if IsInventoryItemLocked(slot) then
+            return true
+        end
+    end
+    if record.placed then
+        local bag, bagSlot = FindBagSlotByGUID(record.placed)
+        local info = bag and C_Container.GetContainerItemInfo(bag, bagSlot)
+        return info and info.isLocked or false
+    end
+    return false
+end
+
+local function PutOn(kind)
+    if WornGearSlot(kind) then
+        return
+    end
+    local target = kind.putOnSlot()
+    if IsInventoryItemLocked(target) then
+        return
+    end
+    local bag, bagSlot = FirstCandidate(kind)
+    if not bag then
+        return
+    end
+    local record = {
+        slot = target,
+        placed = GUIDAtBag(bag, bagSlot),
+        removed = GUIDAtEquipmentSlot(target),
+        link = GetInventoryItemLink("player", target),
+    }
+    if Equip(bag, bagSlot, target) then
+        ns.db.char.mountRecords[kind.name] = record
+    end
+end
+
+local function GiveUpOnPutBack(kind, record)
+    ns.Print(record.link .. " could not be put back on.")
+    ns.db.char.mountRecords[kind.name] = nil
+end
+
+local function PutBack(kind, record, slot)
+    if record.removed then
+        local bag, bagSlot = FindBagSlotByGUID(record.removed)
+        if not bag then
+            if bagsSeen then
+                GiveUpOnPutBack(kind, record)
+            else
+                retryOnBagUpdate = true
+            end
+            return
+        end
+        if C_Container.GetContainerItemInfo(bag, bagSlot).isLocked then
+            retryOnItemUnlocked = true
+        elseif not Equip(bag, bagSlot, slot) then
+            GiveUpOnPutBack(kind, record)
+        end
+        return
+    end
+    local bag = FirstBagWithFreeSlot()
+    if not bag then
+        if not record.noRoomShown then
+            ns.Print(("no room in your bags, so %s stays on until you free up space."):format(
+                GetInventoryItemLink("player", slot)))
+            record.noRoomShown = true
+        end
+        retryOnBagUpdate = true
+        return
+    end
+    TakeOff(slot, bag)
+end
+
+-- A record outlives its put-back until the next trigger, and the set may put that same gear on again, which the record would then undo.
+local function DropRecordsOfRemovedGear(records)
+    for _, kind in ipairs(MOUNT_KINDS) do
+        local record = records[kind.name]
+        if record and record.placed and not GUIDHeldSlot(kind, record.placed) and not SwapInProgress(kind, record) then
+            records[kind.name] = nil
+        end
+    end
+end
+
+local function SetClaimsWornGear(kind, wornSlot, ignored, itemIDs)
+    local wornID = GetInventoryItemID("player", wornSlot)
+    for _, slot in ipairs(kind.slots) do
+        if not ignored[slot] and itemIDs[slot] == wornID then
+            return true
+        end
+    end
+    return false
+end
+
+-- A set that ignores the slot the mount gear replaced still lets the removed item go back there.
+local function YieldToSet(records, kind, ignored)
+    if ignored[records[kind.name].slot] then
+        records[kind.name].placed = nil
+    else
+        records[kind.name] = nil
+    end
+end
+
+local function ReleaseSlotsTakenBySet(setID)
+    local records = ns.db.char.mountRecords
+    if next(records) == nil then
+        return
+    end
+    DropRecordsOfRemovedGear(records)
+    local ignored = C_EquipmentSet.GetIgnoredSlots(setID) or {}
+    local itemIDs = C_EquipmentSet.GetItemIDs(setID) or {}
+    for _, kind in ipairs(MOUNT_KINDS) do
+        local record = records[kind.name]
+        local wornSlot = record and record.placed and GUIDHeldSlot(kind, record.placed)
+        if wornSlot and SetClaimsWornGear(kind, wornSlot, ignored, itemIDs) then
+            YieldToSet(records, kind, ignored)
+        end
+    end
+end
+
+-- The slot a put-back works on, or nil once the record has nothing left to undo.
+local function PutBackSlot(kind, record)
+    if record.placed then
+        return GUIDHeldSlot(kind, record.placed)
+    end
+    if GUIDAtEquipmentSlot(record.slot) ~= record.removed then
+        return record.slot
+    end
+end
+
+-- The only place mount gear changes.
+local function SettleMountGear()
+    if not ns.db then
+        return
+    end
+    local records = ns.db.char.mountRecords
+    if next(records) == nil and not putOnRequested then
+        retryOnItemUnlocked, retryOnBagUpdate = false, false
+        return
+    end
+    if IsBlocked() then
+        return
+    end
+    retryOnItemUnlocked, retryOnBagUpdate = false, false
+    local mounted = IsMountedForSwap()
+    for _, kind in ipairs(MOUNT_KINDS) do
+        local record = records[kind.name]
+        if record and SwapInProgress(kind, record) then
+            retryOnItemUnlocked = true
+        elseif record then
+            if mounted then
+                record.noRoomShown = nil
+            end
+            local slot = PutBackSlot(kind, record)
+            if not slot then
+                records[kind.name] = nil
+            elseif not mounted then
+                PutBack(kind, record, slot)
+            end
+        end
+    end
+    if mounted and putOnRequested then
+        for _, kind in ipairs(MOUNT_KINDS) do
+            if kind.enabled() and not records[kind.name] then
+                PutOn(kind)
+            end
+        end
+    end
+    putOnRequested = false
+end
+
 local function EquipSet(setName)
     local setID = C_EquipmentSet.GetEquipmentSetID(setName)
     if not setID then
@@ -135,6 +463,7 @@ local function EquipSet(setName)
     end
     local _, _, _, isEquipped, _, _, _, numLost = C_EquipmentSet.GetEquipmentSetInfo(setID)
     if isEquipped then
+        ReleaseSlotsTakenBySet(setID)
         return
     end
     local itemsMissing = numLost and numLost > 0
@@ -150,6 +479,7 @@ local function EquipSet(setName)
         ns.Print(('equipment set "%s": %s'):format(setName, ERR_CLIENT_LOCKED_OUT))
         return
     end
+    ReleaseSlotsTakenBySet(setID)
     -- EQUIPMENT_SWAP_FINISHED can fire inside UseEquipmentSet.
     requestedSet = { id = setID, name = setName, itemsMissing = itemsMissing }
     if not C_EquipmentSet.UseEquipmentSet(setID) then
@@ -255,15 +585,13 @@ local function FollowLayoutRenames()
 end
 
 local function OnEditModeExit()
-    if layoutDeferred then
-        layoutDeferred = nil
+    if layoutAfterEditMode then
+        layoutAfterEditMode = nil
         -- Let Blizzard finish closing Edit Mode first.
         C_Timer.After(0, ns.ApplyCurrent)
     end
 end
 
--- Applies the settings of a talent group. Gear is changed only on an actual
--- spec change, never on login or when an option changes.
 function ns.Apply(group, withGear)
     local key = ns.SPEC_KEYS[group]
     if not key or not ns.db then
@@ -271,7 +599,7 @@ function ns.Apply(group, withGear)
     end
     FollowEquipmentSetRenames()
     if InCombatLockdown() then
-        pending = { group = group, withGear = withGear or (pending and pending.withGear) }
+        applyAfterCombat = { group = group, withGear = withGear or (applyAfterCombat and applyAfterCombat.withGear) }
         return
     end
 
@@ -408,6 +736,13 @@ frame:RegisterEvent("ACTIVE_TALENT_GROUP_CHANGED")
 frame:RegisterEvent("PLAYER_REGEN_ENABLED")
 frame:RegisterEvent("EQUIPMENT_SETS_CHANGED")
 frame:RegisterEvent("EQUIPMENT_SWAP_FINISHED")
+frame:RegisterEvent("PLAYER_MOUNT_DISPLAY_CHANGED")
+frame:RegisterEvent("PLAYER_ALIVE")
+frame:RegisterEvent("PLAYER_UNGHOST")
+frame:RegisterEvent("PLAYER_CONTROL_LOST")
+frame:RegisterEvent("PLAYER_CONTROL_GAINED")
+frame:RegisterEvent("ITEM_UNLOCKED")
+frame:RegisterEvent("BAG_UPDATE_DELAYED")
 frame:RegisterUnitEvent("UNIT_SPELLCAST_STOP", "player")
 frame:SetScript("OnEvent", function(self, event, ...)
     if event == "ADDON_LOADED" then
@@ -440,6 +775,8 @@ frame:SetScript("OnEvent", function(self, event, ...)
             -- the loaded value.
             EventUtil.ContinueOnVariablesLoaded(ApplyAutoPush)
         end
+        -- Every loading screen can leave the player dismounted.
+        C_Timer.After(0, SettleMountGear)
     elseif event == "EDIT_MODE_LAYOUTS_UPDATED" then
         self:UnregisterEvent("EDIT_MODE_LAYOUTS_UPDATED")
         -- Let Blizzard's own handler for this event finish first.
@@ -452,14 +789,39 @@ frame:SetScript("OnEvent", function(self, event, ...)
         if ns.db then
             FollowEquipmentSetRenames()
         end
-    elseif event == "UNIT_SPELLCAST_STOP" and gearAfterCast then
+    elseif event == "UNIT_SPELLCAST_STOP" then
+        local applyGear = gearAfterCast
         gearAfterCast = nil
-        -- The cast is still reported until this event has been handled.
-        C_Timer.After(0, function() ns.Apply(ns.ActiveGroup(), true) end)
-    elseif event == "PLAYER_REGEN_ENABLED" and pending then
-        local work = pending
-        pending = nil
-        ns.Apply(work.group, work.withGear)
+        -- The cast is still reported until this event has been handled. The new spec's set goes on before mount gear is settled against it.
+        C_Timer.After(0, function()
+            if applyGear then
+                ns.Apply(ns.ActiveGroup(), true)
+            end
+            SettleMountGear()
+        end)
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        if applyAfterCombat then
+            local work = applyAfterCombat
+            applyAfterCombat = nil
+            ns.Apply(work.group, work.withGear)
+        end
+        SettleMountGear()
+    elseif event == "PLAYER_MOUNT_DISPLAY_CHANGED" then
+        putOnRequested = IsMountedForSwap()
+        -- The game can report a cast that dismounted the player a frame later.
+        C_Timer.After(0, SettleMountGear)
+    elseif event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST"
+        or event == "PLAYER_CONTROL_LOST" or event == "PLAYER_CONTROL_GAINED" then
+        C_Timer.After(0, SettleMountGear)
+    elseif event == "ITEM_UNLOCKED" then
+        if retryOnItemUnlocked then
+            C_Timer.After(0, SettleMountGear)
+        end
+    elseif event == "BAG_UPDATE_DELAYED" then
+        bagsSeen = true
+        if retryOnBagUpdate then
+            C_Timer.After(0, SettleMountGear)
+        end
     end
 end)
 
@@ -493,6 +855,18 @@ local function DescribeSpec(specKey)
     return #parts > 0 and table.concat(parts, "; ") or "nothing to swap"
 end
 
+local function DescribeMount()
+    local profile = ns.db.profile
+    local parts = {}
+    if profile.carrotSlot then
+        parts[#parts + 1] = "Carrot on a Stick: " .. CARROT_SLOT_LABELS[profile.carrotSlot]
+    end
+    if profile.ridingGear then
+        parts[#parts + 1] = "Wear riding gloves and boots: on"
+    end
+    return "Mount: " .. (#parts > 0 and table.concat(parts, "; ") or "nothing to swap")
+end
+
 local function DescribeAutoPush()
     local value = C_CVar.GetCVar(CVAR_AUTO_PUSH)
     if value == nil then
@@ -512,6 +886,7 @@ local function PrintStatus()
         end
         ns.Print(("%s: %s"):format(name, DescribeSpec(specKey)))
     end
+    ns.Print(DescribeMount())
     ns.Print(DescribeAutoPush())
 end
 

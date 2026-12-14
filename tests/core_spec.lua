@@ -10,8 +10,7 @@ local PROFILE = {
     layout = { primary = "Heal", secondary = "Cat" },
 }
 
--- Saved settings already in the current format.
-local CURRENT = { settingsVersion = 2 }
+local CURRENT_FORMAT = { settingsVersion = 2 }
 
 local function NewClient(options)
     options = options or {}
@@ -23,7 +22,7 @@ local function NewClient(options)
         layouts = { "Cat", "Heal" },
         profile = options.profile or PROFILE,
         profiles = options.profiles,
-        global = options.global or CURRENT,
+        global = options.global or CURRENT_FORMAT,
         char = options.char,
         cvars = options.cvars,
         cvarsLoaded = options.cvarsLoaded,
@@ -160,7 +159,7 @@ end)
 
 describe("logging in", function()
     it("does not equip gear when the game reports a talent group change during login", function()
-        local game = Wow.Load({ sets = { [5] = { name = "Feral" } }, profile = PROFILE, global = CURRENT, group = 2 })
+        local game = Wow.Load({ sets = { [5] = { name = "Feral" } }, profile = PROFILE, global = CURRENT_FORMAT, group = 2 })
 
         game.Fire("ADDON_LOADED", "SpecSwapForever")
         game.Fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
@@ -188,7 +187,7 @@ describe("logging in", function()
     end)
 
     it("does not equip gear after a UI reload", function()
-        local game = Wow.Load({ sets = { [5] = { name = "Feral" } }, profile = PROFILE, global = CURRENT, group = 2 })
+        local game = Wow.Load({ sets = { [5] = { name = "Feral" } }, profile = PROFILE, global = CURRENT_FORMAT, group = 2 })
 
         game.Fire("ADDON_LOADED", "SpecSwapForever")
         game.Fire("PLAYER_ENTERING_WORLD", false, true)
@@ -818,8 +817,7 @@ describe("/ssf status on the Action Bars line", function()
 end)
 
 describe("the source of Core.lua", function()
-    -- The name of the top-level function or statement that holds each match.
-    local function Matches(source, pattern)
+    local function MatchesWithOwner(source, pattern)
         local owner, found = nil, {}
         for line in (source .. "\n"):gmatch("(.-)\n") do
             if line:find("^%S") and not line:find("^end") and not line:find("^%-%-") and not line:find("^[})]") then
@@ -849,15 +847,60 @@ describe("the source of Core.lua", function()
     end
 
     it("names ApplyAutoPush only at its definition and at the places that may call it", function()
-        local matches = Matches(ReadCore(), "%f[%w_]ApplyAutoPush%f[^%w_]")
+        local matches = MatchesWithOwner(ReadCore(), "%f[%w_]ApplyAutoPush%f[^%w_]")
 
         assert.are.same({ "ApplyAutoPush", "ns.SetAutoPushBlocked", "OnProfileChanged", "frame" }, Owners(matches))
         assert.is_truthy(matches[4].line:find("EventUtil.ContinueOnVariablesLoaded(ApplyAutoPush)", 1, true))
     end)
 
     it("calls C_CVar.SetCVar only inside SetCVarIfChanged", function()
-        local matches = Matches(ReadCore(), "C_CVar%.SetCVar%f[^%w_]")
+        local matches = MatchesWithOwner(ReadCore(), "C_CVar%.SetCVar%f[^%w_]")
 
         assert.are.same({ "SetCVarIfChanged" }, Owners(matches))
+    end)
+
+    -- A match in the definition of a name is owned by the name itself.
+    local function Callers(name)
+        local callers = {}
+        for _, owner in ipairs(Owners(MatchesWithOwner(ReadCore(), "%f[%w_]" .. name .. "%f[^%w_]"))) do
+            if owner ~= name then
+                callers[#callers + 1] = owner
+            end
+        end
+        return callers
+    end
+
+    local function OnlyIn(allowed, callers)
+        assert.is_true(#callers > 0)
+        for _, caller in ipairs(callers) do
+            assert.is_truthy(allowed[caller], "called from " .. tostring(caller))
+        end
+    end
+
+    for _, name in ipairs({ "PickupInventoryItem", "C_Container%.PickupContainerItem", "PutItemInBackpack",
+        "PutItemInBag" }) do
+        it("calls " .. name:gsub("%%", "") .. " only inside Equip and TakeOff", function()
+            OnlyIn({ Equip = true, TakeOff = true }, Callers(name))
+        end)
+    end
+
+    it("calls Equip and TakeOff only inside PutOn and PutBack", function()
+        OnlyIn({ PutOn = true, PutBack = true }, Callers("Equip"))
+        OnlyIn({ PutBack = true }, Callers("TakeOff"))
+    end)
+
+    it("calls PutOn and PutBack only inside SettleMountGear", function()
+        OnlyIn({ SettleMountGear = true }, Callers("PutOn"))
+        OnlyIn({ SettleMountGear = true }, Callers("PutBack"))
+    end)
+
+    it("never writes an equipment set or calls C_Item.EquipItemByName", function()
+        local source = ReadCore()
+
+        for _, name in ipairs({ "SaveEquipmentSet", "ModifyEquipmentSet", "CreateEquipmentSet",
+            "DeleteEquipmentSet", "IgnoreSlotForSave", "UnignoreSlotForSave", "ClearIgnoredSlotsForSave",
+            "AssignSpecToEquipmentSet", "UnassignEquipmentSetSpec", "EquipItemByName" }) do
+            assert.is_nil(source:find(name, 1, true), name .. " appears in Core.lua")
+        end
     end)
 end)

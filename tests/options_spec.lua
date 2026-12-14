@@ -38,6 +38,7 @@ describe("the options page", function()
             "Interface",
             "Show minimap button", "Show in AddOns menu",
             "Action Bars", "Don't add spells to action bars",
+            "Mount", "Wear riding gloves and boots", "Carrot on a Stick",
             "Primary Spec",
             "Equipment set", "Edit Mode layout", "Cooldown Manager", "Personal Resource Display",
             "Secondary Spec",
@@ -551,5 +552,95 @@ describe("the Don't add spells to action bars checkbox", function()
             assert.is_false(game.db.char.autoPushTurnedOff)
             assert.is_false(setting:GetValue())
         end)
+    end)
+end)
+
+describe("the Mount section", function()
+    local CARROT_TOOLTIP = "When you mount, the addon puts on Carrot on a Stick from your bags in place of the trinket in this slot. When you dismount, your trinket goes back on. In combat, this waits until the fight is over."
+    local RIDING_TOOLTIP = "When you mount, the addon puts on gloves with Riding Skill and boots with Mithril Spurs from your bags. When you dismount, your own gloves and boots go back on. In combat, this waits until the fight is over."
+
+    local function CarrotDropdown(game)
+        return game.settings.SpecSwapForever_carrotSlot
+    end
+
+    local function RidingCheckbox(game)
+        return game.settings.SpecSwapForever_ridingGear
+    end
+
+    local function ClientWithPendingPutBack()
+        local carrot = Wow.Item({ guid = "C", id = 11122, name = "Carrot on a Stick", equipLoc = "INVTYPE_TRINKET" })
+        local trinket = Wow.Item({ guid = "T1", id = 1001, name = "Trinket", equipLoc = "INVTYPE_TRINKET" })
+        local game = Wow.Load({
+            worn = { [13] = carrot },
+            bags = { [0] = { items = { [1] = trinket } } },
+            char = { mountRecords = { carrot = { slot = 13, placed = "C", removed = "T1", link = trinket.link } } },
+            profile = { carrotSlot = "first" },
+            global = { settingsVersion = 2 },
+        })
+        game.Fire("ADDON_LOADED", "SpecSwapForever")
+        return game
+    end
+
+    it("lists the carrot dropdown options in order", function()
+        local game = LoggedIn()
+
+        assert.are.same({ "Don't use", "First trinket slot", "Second trinket slot" },
+            game.OptionLabels(CarrotDropdown(game)))
+    end)
+
+    it("names the controls and defaults them to Don't use and unchecked", function()
+        local game = LoggedIn()
+
+        assert.are.equal("Carrot on a Stick", CarrotDropdown(game).name)
+        assert.are.equal("", CarrotDropdown(game).default)
+        assert.are.equal("", CarrotDropdown(game):GetValue())
+        assert.are.equal("Wear riding gloves and boots", RidingCheckbox(game).name)
+        assert.is_false(RidingCheckbox(game).default)
+        assert.is_false(RidingCheckbox(game):GetValue())
+    end)
+
+    it("shows the tooltips", function()
+        local game = LoggedIn()
+
+        assert.are.equal(CARROT_TOOLTIP, CarrotDropdown(game).tooltip)
+        assert.are.equal(RIDING_TOOLTIP, RidingCheckbox(game).tooltip)
+    end)
+
+    it("stores the dropdown choice in the profile and forgets it for Don't use", function()
+        local game = LoggedIn()
+
+        CarrotDropdown(game):SetValue("second")
+        assert.are.equal("second", game.db.profile.carrotSlot)
+        assert.are.equal("second", CarrotDropdown(game):GetValue())
+        CarrotDropdown(game):SetValue("")
+
+        assert.is_nil(game.db.profile.carrotSlot)
+    end)
+
+    it("stores the checkbox in the profile", function()
+        local game = LoggedIn()
+
+        RidingCheckbox(game):SetValue(true)
+
+        assert.is_true(game.db.profile.ridingGear)
+        assert.is_true(RidingCheckbox(game):GetValue())
+    end)
+
+    it("changes no gear when the dropdown changes", function()
+        local game = ClientWithPendingPutBack()
+
+        CarrotDropdown(game):SetValue("second")
+
+        assert.are.equal("C", game.Worn(13))
+        assert.are.same({}, game.slotChanges)
+    end)
+
+    it("changes no gear when the checkbox changes", function()
+        local game = ClientWithPendingPutBack()
+
+        RidingCheckbox(game):SetValue(true)
+
+        assert.are.equal("C", game.Worn(13))
+        assert.are.same({}, game.slotChanges)
     end)
 end)
