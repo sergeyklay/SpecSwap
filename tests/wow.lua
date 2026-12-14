@@ -136,6 +136,7 @@ function Wow.Load(options)
         registered = {},
         registryCallbacks = {},
         optionsPage = {},
+        subcategories = {},
         settings = {},
         requestedGroups = {},
         numSpecGroups = options.numSpecGroups or 2,
@@ -479,8 +480,46 @@ function Wow.Load(options)
         end,
     }
 
+    local function NewRegion()
+        local region = { shown = true, points = {} }
+        function region:Show() self.shown = true end
+        function region:Hide() self.shown = false end
+        function region:IsShown() return self.shown end
+        function region:ClearAllPoints() self.points = {} end
+        function region:SetPoint(point, relative, ...)
+            if type(relative) ~= "table" then
+                relative = nil
+            end
+            table.insert(self.points, { point = point, relative = relative })
+        end
+        return region
+    end
+
+    -- Core.lua creates the event frame first; later frames are option pages.
     local frame
     CreateFrame = function()
+        if frame then
+            local page = NewRegion()
+            page.scripts = {}
+            page.fontStrings = {}
+            function page:SetScript(script, handler) self.scripts[script] = handler end
+            function page:CreateFontString(_, _, font)
+                local text = NewRegion()
+                text.font = font
+                function text:SetJustifyH() end
+                function text:SetFontObject(fontObject) self.font = fontObject end
+                function text:SetText(value) self.text = value end
+                function text:GetText() return self.text end
+                table.insert(self.fontStrings, text)
+                return text
+            end
+            function page:CreateTexture()
+                local texture = NewRegion()
+                function texture:SetAtlas(atlas) self.atlas = atlas end
+                return texture
+            end
+            return page
+        end
         frame = {
             RegisterEvent = function(_, event) game.registered[event] = true end,
             RegisterUnitEvent = function(_, event) game.registered[event] = true end,
@@ -489,6 +528,11 @@ function Wow.Load(options)
         }
         return frame
     end
+    GameFontHighlight = "GameFontHighlight"
+    GameFontDisable = "GameFontDisable"
+    -- Readable stand-ins for the game's color escape codes.
+    NORMAL_FONT_COLOR = { WrapTextInColorCode = function(_, text) return text end }
+    RED_FONT_COLOR = { WrapTextInColorCode = function(_, text) return "<red>" .. text .. "</red>" end }
 
     C_EquipmentSet = {
         GetEquipmentSetIDs = function()
@@ -670,7 +714,7 @@ function Wow.Load(options)
         GetOptionsTable = function() return {} end,
         RegisterOptionsTable = function() end,
         AddToBlizOptions = function(_, _, name, parent)
-            game.subcategory = { name = name, parent = parent }
+            table.insert(game.subcategories, { name = name, parent = parent })
         end,
     }
 
@@ -719,6 +763,11 @@ function Wow.Load(options)
             }
         end,
         RegisterAddOnCategory = function(category) game.category = category end,
+        RegisterCanvasLayoutSubcategory = function(parent, page, name)
+            local subcategory = { GetID = function() return CATEGORY_ID + 1 + #game.subcategories end }
+            table.insert(game.subcategories, { name = name, parent = parent:GetID(), page = page, id = subcategory.GetID() })
+            return subcategory
+        end,
         OpenToCategory = function(categoryID) game.openedCategory = categoryID end,
     }
     CreateSettingsListSectionHeaderInitializer = function(name)
@@ -835,6 +884,31 @@ function Wow.Load(options)
             end
         end
         return false
+    end
+
+    -- Shows the About page and returns its lines in the order the anchor
+    -- chain places them, so a hidden line left in the chain cuts it short.
+    function game.ShowAbout()
+        local page = game.subcategories[1].page
+        page:Show()
+        page.scripts.OnShow(page)
+        local lines, current = {}, nil
+        for _, text in ipairs(page.fontStrings) do
+            if text.text == "Getting started" then
+                current = text
+            end
+        end
+        while current do
+            table.insert(lines, current.text)
+            local nextLine
+            for _, text in ipairs(page.fontStrings) do
+                if text.shown and text.points[1] and text.points[1].relative == current then
+                    nextLine = text
+                end
+            end
+            current = nextLine
+        end
+        return lines, page
     end
 
     function game.Setting(specKey, featureKey)
