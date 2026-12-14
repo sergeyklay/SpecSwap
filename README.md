@@ -27,7 +27,7 @@ Open Options > AddOns > SpecSwap: Forever and pick what each spec should change.
 * `/ssf swap` switches to your other spec.
 * `/ssf primary` or `/ssf 1` switches to your Primary Spec, and `/ssf secondary` or `/ssf 2` to your Secondary Spec.
 
-SpecSwap: Forever also has a minimap button and an entry in the AddOns menu by the minimap. Left-click either one to switch to your other spec, or right-click it to open the options. Hovering over it shows your active spec. Show minimap button and show in AddOns menu at the top of the options hide or show each of them at once. Both are saved per profile like the other settings.
+SpecSwap: Forever also has a minimap button and an entry in the AddOns menu by the minimap. Left-click either one to switch to your other spec, or right-click it to open the options. Hovering over it shows your active spec. Show minimap button and show in AddOns menu at the top of the options hide or show each of them at once.
 
 ## When changes are applied
 

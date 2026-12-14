@@ -101,7 +101,7 @@ function ns.SetupOptions()
 
     layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Action Bars"))
     AddCheckbox(category, "blockAutoPush", "Don't add spells to action bars",
-        "Stops the game from putting spells on your action bars when you change spec or learn a new spell. Your bars and macros stay as you set them up.\n\nApplies to every character on this profile.",
+        "Stops the game from putting spells on your action bars when you change spec or learn a new spell. Your bars and macros stay as you set them up.",
         false, function() return ns.db.profile.blockAutoPush end, ns.SetAutoPushBlocked)
 
     for _, spec in ipairs(SPECS) do

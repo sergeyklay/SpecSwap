@@ -457,7 +457,7 @@ describe("the launcher", function()
         { index = 3, name = "Show in AddOns menu", checkbox = MenuCheckbox,
           tooltip = "Toggles showing SpecSwap: Forever in the AddOns menu." },
         { index = 5, name = "Don't add spells to action bars", checkbox = AutoPushCheckbox,
-          tooltip = "Stops the game from putting spells on your action bars when you change spec or learn a new spell. Your bars and macros stay as you set them up.\n\nApplies to every character on this profile." },
+          tooltip = "Stops the game from putting spells on your action bars when you change spec or learn a new spell. Your bars and macros stay as you set them up." },
     }
     for _, case in ipairs(ROWS) do
         it(("puts %s as row %d of the page, with its tooltip"):format(case.name, case.index), function()
