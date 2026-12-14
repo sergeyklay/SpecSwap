@@ -1,37 +1,31 @@
-# Builds the changelog players see on CurseForge from CHANGELOG.md: the
-# tagged release and every older one, with plain version headings and
-# without pull request links. Fails when the tagged release has no notes.
+# Builds the changelog CurseForge shows for one file from CHANGES.txt: only
+# the tagged version, so the app's Installed version and Latest version tabs
+# each show what that version changed. Fails when the version has no notes.
 #
-# Usage: awk -v version=1.2.0 -f .github/release-notes.awk CHANGELOG.md
+# Usage: awk -v version=1.2.0 -f .github/release-notes.awk CHANGES.txt
 
-/^## \[/ {
-    if (index($0, "## [" version "]") == 1) {
-        started = 1
-        inTagged = 1
-    } else {
-        inTagged = 0
-    }
-    if (started) {
-        # "## [1.2.0] - 2026-12-12" becomes "## 1.2.0 (2026-12-12)"
-        split(substr($0, 5), parts, /\] - /)
-        print "## " parts[1] (parts[2] != "" ? " (" parts[2] ")" : "")
+/^[^-[:space:]]/ {
+    inTagged = (index($0, version " (") == 1)
+    if (inTagged) {
+        print "# SpecSwap: Forever"
+        print ""
+        print "## " $0
+        found = 1
     }
     next
 }
 
-/^\[[^]]+\]: / { next }
-
-started {
-    sub(/ \(\[#[0-9]+\]\([^)]*\)\)$/, "")
-    if (inTagged && $0 ~ /[^[:space:]]/) {
-        taggedLines++
+inTagged {
+    sub(/ \(#[0-9]+\)$/, "")
+    if ($0 ~ /^- /) {
+        notes++
     }
     print
 }
 
 END {
-    if (!started || taggedLines == 0) {
-        print "CHANGELOG.md has no release notes under ## [" version "]" > "/dev/stderr"
+    if (!found || notes == 0) {
+        print "CHANGES.txt has no release notes under " version > "/dev/stderr"
         exit 1
     }
 }
