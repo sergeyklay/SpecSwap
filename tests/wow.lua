@@ -8,6 +8,67 @@ local PRESET_LAYOUTS = { "Modern", "Classic", "Gamepad" }
 
 local originalPrint = print
 
+-- From Gethe/wow-ui-source 733304d.
+local CLIENT_CONSTANTS = {
+    INVSLOT_FEET = 8,
+    INVSLOT_HAND = 10,
+    INVSLOT_TRINKET1 = 13,
+    INVSLOT_TRINKET2 = 14,
+    BACKPACK_CONTAINER = 0,
+    NUM_BAG_SLOTS = 4,
+    CONTAINER_BAG_OFFSET = 30,
+}
+local BACKPACK_SIZE = 16
+
+local EQUIP_LOCATION_SLOTS = {
+    INVTYPE_TRINKET = { [13] = true, [14] = true },
+    INVTYPE_HAND = { [10] = true },
+    INVTYPE_FEET = { [8] = true },
+}
+
+-- By item ID, for C_Item.GetItemInfoInstant. Never cleared, so items made
+-- when a spec file loads outlive Wow.Unload.
+local knownItems = {}
+
+-- guid tells two copies of one item apart; id and enchant make up the link.
+function Wow.Item(fields)
+    assert(fields.guid and fields.id and fields.name, "Wow.Item needs guid, id, and name")
+    local item = {
+        guid = fields.guid,
+        id = fields.id,
+        enchant = fields.enchant,
+        equipLoc = fields.equipLoc,
+        bound = fields.bound ~= false,
+        locked = fields.locked or false,
+        name = fields.name,
+    }
+    item.link = ("|cffffffff|Hitem:%d:%s::::::::|h[%s]|h|r"):format(
+        item.id, item.enchant and tostring(item.enchant) or "", item.name)
+    knownItems[item.id] = item
+    return item
+end
+
+local function CopyFlat(values)
+    local copy = {}
+    for key, value in pairs(values) do
+        copy[key] = value
+    end
+    return copy
+end
+
+local function NewBags(given)
+    local bags = {}
+    for bag = CLIENT_CONSTANTS.BACKPACK_CONTAINER, CLIENT_CONSTANTS.NUM_BAG_SLOTS do
+        local options = given[bag] or {}
+        bags[bag] = {
+            size = options.size or (bag == CLIENT_CONSTANTS.BACKPACK_CONTAINER and BACKPACK_SIZE or 0),
+            family = options.family or 0,
+            items = CopyFlat(options.items or {}),
+        }
+    end
+    return bags
+end
+
 local function DeepCopy(value)
     if type(value) ~= "table" then
         return value
@@ -82,7 +143,23 @@ function Wow.Load(options)
         minimapButtons = {},
         compartmentEntries = {},
         dbCallbacks = {},
+        worn = CopyFlat(options.worn or {}),
+        bags = NewBags(options.bags or {}),
+        bagsLoaded = options.bagsLoaded ~= false,
+        mounted = options.mounted or false,
+        onTaxi = false,
+        dead = options.dead or false,
+        deferSwaps = options.deferSwaps or false,
+        cursor = nil,
+        locks = {},
+        pendingSwaps = {},
+        slotChanges = {},
+        refusedSwaps = 0,
+        castsInterrupted = 0,
     }
+    for name, value in pairs(CLIENT_CONSTANTS) do
+        _G[name] = value
+    end
     for name, value in pairs(options.cvars or {}) do
         game.cvars[name] = value
     end
@@ -128,6 +205,261 @@ function Wow.Load(options)
         end,
     }
     GetNumSpecGroups = function() return game.numSpecGroups end
+
+    -- Items live in game.worn[slot] and game.bags[bag].items[slot]. Every
+    -- change of gear exchanges what two locations hold, like the game's own
+    -- swap: a location is { worn = slot } or { bag = bag, slot = slot }.
+    local function Key(location)
+        return location.worn and ("worn:" .. location.worn) or (location.bag .. ":" .. location.slot)
+    end
+
+    local function ItemAt(location)
+        if location.worn then
+            return game.worn[location.worn]
+        end
+        local bag = game.bags[location.bag]
+        return game.bagsLoaded and bag and bag.items[location.slot] or nil
+    end
+
+    local function SetItemAt(location, item)
+        if location.worn then
+            game.worn[location.worn] = item
+        else
+            game.bags[location.bag].items[location.slot] = item
+        end
+    end
+
+    local function IsWornLocked(slot)
+        return game.locks[Key({ worn = slot })] or (game.cursor and game.cursor.from.worn == slot) or false
+    end
+
+    local function IsBagLocked(bag, slot)
+        local item = ItemAt({ bag = bag, slot = slot })
+        return item ~= nil and (item.locked or game.locks[Key({ bag = bag, slot = slot })] or false)
+    end
+
+    local function FitsSlot(item, slot)
+        local slots = EQUIP_LOCATION_SLOTS[item.equipLoc]
+        return slots ~= nil and slots[slot] == true
+    end
+
+    -- Armor changes are refused in combat, and a change during a cast ends the cast. A bag move touches neither.
+    local function Complete(change)
+        local wornSlots = {}
+        for _, location in ipairs({ change.a, change.b }) do
+            if location.worn then
+                table.insert(wornSlots, location.worn)
+            end
+        end
+        if #wornSlots > 0 and game.inCombat then
+            game.refusedSwaps = game.refusedSwaps + 1
+            return {}
+        end
+        if #wornSlots > 0 and game.casting then
+            game.casting = false
+            game.castsInterrupted = game.castsInterrupted + 1
+        end
+        local first, second = ItemAt(change.a), ItemAt(change.b)
+        SetItemAt(change.a, second)
+        SetItemAt(change.b, first)
+        for _, slot in ipairs(wornSlots) do
+            local item = game.worn[slot]
+            table.insert(game.slotChanges, { slot = slot, guid = item and item.guid })
+        end
+        return wornSlots
+    end
+
+    local function Request(a, b)
+        local change = { a = a, b = b }
+        if game.deferSwaps then
+            game.locks[Key(a)] = true
+            game.locks[Key(b)] = true
+            table.insert(game.pendingSwaps, change)
+        else
+            Complete(change)
+        end
+    end
+
+    local function FirstUnclaimedEmptySlot(bag)
+        local entry = game.bags[bag]
+        if not (game.bagsLoaded and entry) then
+            return nil
+        end
+        for slot = 1, entry.size do
+            if not entry.items[slot] and not game.locks[Key({ bag = bag, slot = slot })] then
+                return slot
+            end
+        end
+    end
+
+    IsMounted = function() return game.mounted end
+    UnitOnTaxi = function() return game.onTaxi end
+    UnitAffectingCombat = function() return game.inCombat end
+    UnitIsDeadOrGhost = function() return game.dead end
+
+    GetInventoryItemID = function(unit, slot)
+        assert(unit == "player", "the fake knows only the player")
+        local item = game.worn[slot]
+        return item and item.id
+    end
+    GetInventoryItemLink = function(unit, slot)
+        assert(unit == "player", "the fake knows only the player")
+        local item = game.worn[slot]
+        return item and item.link
+    end
+    -- The game function takes the slot alone; a unit argument would read as a slot.
+    IsInventoryItemLocked = function(slot)
+        assert(type(slot) == "number", "IsInventoryItemLocked takes the slot only")
+        return IsWornLocked(slot)
+    end
+
+    C_Container = {
+        GetContainerNumSlots = function(bag)
+            local entry = game.bags[bag]
+            return game.bagsLoaded and entry and entry.size or 0
+        end,
+        GetContainerItemInfo = function(bag, slot)
+            local item = ItemAt({ bag = bag, slot = slot })
+            if not item then
+                return nil
+            end
+            return {
+                iconFileID = 134400,
+                stackCount = 1,
+                isLocked = IsBagLocked(bag, slot),
+                quality = 1,
+                isReadable = false,
+                hasLoot = false,
+                hyperlink = item.link,
+                isFiltered = false,
+                hasNoValue = false,
+                itemID = item.id,
+                isBound = item.bound,
+                itemName = item.name,
+            }
+        end,
+        GetContainerNumFreeSlots = function(bag)
+            local entry = game.bags[bag]
+            if not (game.bagsLoaded and entry) then
+                return 0, 0
+            end
+            local free = 0
+            for slot = 1, entry.size do
+                if not entry.items[slot] and not game.locks[Key({ bag = bag, slot = slot })] then
+                    free = free + 1
+                end
+            end
+            return free, entry.family
+        end,
+        PickupContainerItem = function(bag, slot)
+            assert(not game.cursor, "the fake does not model a bag pickup with an item on the cursor")
+            if ItemAt({ bag = bag, slot = slot }) and not IsBagLocked(bag, slot) then
+                game.cursor = { item = ItemAt({ bag = bag, slot = slot }), from = { bag = bag, slot = slot } }
+            end
+        end,
+    }
+
+    ItemLocation = {
+        CreateFromBagAndSlot = function(_, bag, slot) return { bag = bag, slot = slot } end,
+        CreateFromEquipmentSlot = function(_, slot) return { worn = slot } end,
+    }
+    C_Item = {
+        DoesItemExist = function(location) return ItemAt(location) ~= nil end,
+        GetItemGUID = function(location)
+            local item = ItemAt(location)
+            return item and item.guid
+        end,
+        GetItemInfoInstant = function(itemID)
+            local item = knownItems[itemID]
+            if item then
+                return item.id, "Armor", "Miscellaneous", item.equipLoc, 134400, 4, 0
+            end
+        end,
+    }
+
+    ClearCursor = function() game.cursor = nil end
+    CursorHasItem = function() return game.cursor ~= nil end
+    C_PaperDollInfo = {
+        CursorCanGoInSlot = function(slot)
+            return game.cursor ~= nil and FitsSlot(game.cursor.item, slot)
+        end,
+    }
+
+    PickupInventoryItem = function(slot)
+        local cursor = game.cursor
+        if not cursor then
+            local item = game.worn[slot]
+            if item and not IsWornLocked(slot) then
+                game.cursor = { item = item, from = { worn = slot } }
+            end
+            return
+        end
+        game.cursor = nil
+        local displaced = game.worn[slot]
+        if cursor.from.worn == slot or IsWornLocked(slot) or not FitsSlot(cursor.item, slot) then
+            return
+        end
+        if cursor.from.worn and displaced and not FitsSlot(displaced, cursor.from.worn) then
+            return
+        end
+        Request(cursor.from, { worn = slot })
+    end
+
+    local function PutCursorInBag(bag)
+        local cursor = game.cursor
+        local slot = cursor and cursor.from.worn and FirstUnclaimedEmptySlot(bag)
+        if slot then
+            game.cursor = nil
+            Request(cursor.from, { bag = bag, slot = slot })
+        end
+    end
+    PutItemInBackpack = function() PutCursorInBag(BACKPACK_CONTAINER) end
+    PutItemInBag = function(containerID) PutCursorInBag(containerID - CONTAINER_BAG_OFFSET) end
+
+    local function FindItem(item)
+        for slot, worn in pairs(game.worn) do
+            if worn.guid == item.guid then
+                return { worn = slot }
+            end
+        end
+        for bag = BACKPACK_CONTAINER, NUM_BAG_SLOTS do
+            local entry = game.bags[bag]
+            for slot = 1, entry.size do
+                if entry.items[slot] and entry.items[slot].guid == item.guid then
+                    return { bag = bag, slot = slot }
+                end
+            end
+        end
+    end
+
+    local function WearSetItems(set)
+        local slots = {}
+        for slot in pairs(set.items) do
+            table.insert(slots, slot)
+        end
+        table.sort(slots)
+        for _, slot in ipairs(slots) do
+            local item = set.items[slot]
+            local worn = game.worn[slot]
+            local from = not (worn and worn.guid == item.guid) and FindItem(item)
+            if from and not game.locks[Key(from)] and not IsWornLocked(slot) then
+                Request(from, { worn = slot })
+            end
+        end
+    end
+
+    local function SetIsEquipped(set)
+        if not set.items then
+            return set.equipped or false
+        end
+        for slot, item in pairs(set.items) do
+            local worn = game.worn[slot]
+            if not (set.ignored and set.ignored[slot]) and not (worn and worn.guid == item.guid) then
+                return false
+            end
+        end
+        return true
+    end
 
     C_AddOns = {
         GetAddOnMetadata = function(_, field) return ReadTocField(field) end,
@@ -176,7 +508,7 @@ function Wow.Load(options)
         GetEquipmentSetInfo = function(setID)
             local set = game.sets[setID]
             if set then
-                return set.name, 0, setID, set.equipped or false, 0, 0, 0, set.lost or 0, 0
+                return set.name, 0, setID, SetIsEquipped(set), 0, 0, 0, set.lost or 0, 0
             end
         end,
         EquipmentSetContainsLockedItems = function(setID)
@@ -184,7 +516,21 @@ function Wow.Load(options)
         end,
         UseEquipmentSet = function(setID)
             table.insert(game.usedSets, setID)
+            local set = game.sets[setID]
+            if game.useEquipmentSetResult and set and set.items then
+                WearSetItems(set)
+            end
             return game.useEquipmentSetResult
+        end,
+        GetIgnoredSlots = function(setID)
+            return CopyFlat(game.sets[setID].ignored or {})
+        end,
+        GetItemIDs = function(setID)
+            local itemIDs = {}
+            for slot, item in pairs(game.sets[setID].items or {}) do
+                itemIDs[slot] = item.id
+            end
+            return itemIDs
         end,
     }
 
@@ -392,6 +738,66 @@ function Wow.Load(options)
         end
     end
 
+    function game.Worn(slot)
+        local item = game.worn[slot]
+        return item and item.guid
+    end
+
+    function game.BagGUID(bag, slot)
+        local item = game.bags[bag].items[slot]
+        return item and item.guid
+    end
+
+    function game.Mount()
+        game.mounted = true
+        game.Fire("PLAYER_MOUNT_DISPLAY_CHANGED")
+    end
+
+    function game.Dismount()
+        game.mounted = false
+        game.Fire("PLAYER_MOUNT_DISPLAY_CHANGED")
+    end
+
+    function game.TakeTaxi()
+        game.onTaxi = true
+        game.Fire("PLAYER_CONTROL_LOST")
+    end
+
+    function game.Land()
+        game.onTaxi = false
+        game.Fire("PLAYER_CONTROL_GAINED")
+    end
+
+    function game.LoadBags()
+        game.bagsLoaded = true
+        game.Fire("BAG_UPDATE_DELAYED")
+    end
+
+    -- Completes the changes pending now, or with refuse leaves everything in
+    -- place. The locks hold while the equipment events fire.
+    function game.CompleteSwaps(refuse)
+        local batch = game.pendingSwaps
+        game.pendingSwaps = {}
+        local changedSlots = {}
+        if not refuse then
+            for _, change in ipairs(batch) do
+                for _, slot in ipairs(Complete(change)) do
+                    table.insert(changedSlots, slot)
+                end
+            end
+        end
+        for _, slot in ipairs(changedSlots) do
+            game.Fire("PLAYER_EQUIPMENT_CHANGED", slot, false)
+        end
+        for _, change in ipairs(batch) do
+            game.locks[Key(change.a)] = nil
+            game.locks[Key(change.b)] = nil
+        end
+        for _ in ipairs(batch) do
+            game.Fire("ITEM_UNLOCKED")
+        end
+    end
+
     function game.Launcher()
         return game.dataObjects["SpecSwap: Forever"]
     end
@@ -400,7 +806,6 @@ function Wow.Load(options)
         return game.minimapButtons["SpecSwap: Forever"]
     end
 
-    -- The tooltip LibDBIcon hands to OnTooltipShow.
     function game.NewTooltip()
         local tooltip = { lines = {} }
         function tooltip:SetText(text) self.lines = { text } end

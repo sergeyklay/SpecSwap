@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A Mount section in the options wears Carrot on a Stick, and optionally gloves with Riding Skill and boots with Mithril Spurs, from your bags while you are mounted, and puts your own items back when you dismount. `/ssf status` lists the mount settings.
+
 ## [1.5.0] - 2026-12-13
 
 ### Added

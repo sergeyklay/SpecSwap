@@ -1,12 +1,14 @@
--- SpecSwap: the options page in Options > AddOns, built from Blizzard's own
--- settings controls so it matches the game's pages and shows up in search.
+-- Built from Blizzard's own settings controls so the page matches the game's
+-- pages and shows up in search.
 
 local addonName, ns = ...
 
 local TITLE = "SpecSwap: Forever"
 
--- A setting holds a string; this one stands for a value that is not set.
 local DONT_CHANGE = ""
+
+local CARROT_TOOLTIP = "When you mount, the addon puts on Carrot on a Stick from your bags in place of the trinket in this slot. When you dismount, your trinket goes back on. In combat, this waits until the fight is over."
+local RIDING_TOOLTIP = "When you mount, the addon puts on gloves with Riding Skill and boots with Mithril Spurs from your bags. When you dismount, your own gloves and boots go back on. In combat, this waits until the fight is over."
 
 local SPECS = {
     { key = "primary", name = "Primary Spec" },
@@ -88,6 +90,29 @@ local function AddCheckbox(category, key, name, tooltip, default, GetValue, SetV
     Settings.CreateCheckbox(category, setting, tooltip)
 end
 
+-- The setter stores the choice and changes no gear: the next mount uses it.
+local function AddCarrotDropdown(category)
+    local function GetValue()
+        return ns.db.profile.carrotSlot or DONT_CHANGE
+    end
+
+    local function SetValue(value)
+        ns.db.profile.carrotSlot = value ~= DONT_CHANGE and value or nil
+    end
+
+    local function GetOptions()
+        local container = Settings.CreateControlTextContainer()
+        container:Add(DONT_CHANGE, "Don't use")
+        container:Add("first", "First trinket slot")
+        container:Add("second", "Second trinket slot")
+        return container:GetData()
+    end
+
+    local setting = Settings.RegisterProxySetting(category, addonName .. "_carrotSlot",
+        Settings.VarType.String, "Carrot on a Stick", DONT_CHANGE, GetValue, SetValue)
+    Settings.CreateDropdown(category, setting, GetOptions, CARROT_TOOLTIP)
+end
+
 function ns.SetupOptions()
     local category, layout = Settings.RegisterVerticalLayoutCategory(TITLE)
 
@@ -103,6 +128,12 @@ function ns.SetupOptions()
     AddCheckbox(category, "blockAutoPush", "Don't add spells to action bars",
         "Stops the game from putting spells on your action bars when you change spec or learn a new spell. Your bars and macros stay as you set them up.",
         false, function() return ns.db.profile.blockAutoPush end, ns.SetAutoPushBlocked)
+
+    layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Mount"))
+    AddCheckbox(category, "ridingGear", "Wear riding gloves and boots", RIDING_TOOLTIP,
+        false, function() return ns.db.profile.ridingGear end,
+        function(value) ns.db.profile.ridingGear = value end)
+    AddCarrotDropdown(category)
 
     for _, spec in ipairs(SPECS) do
         layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(spec.name))
