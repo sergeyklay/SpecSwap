@@ -1,30 +1,32 @@
-# Builds the changelog CurseForge shows for one file from CHANGES.txt: only
-# the tagged version, so the app's Installed version and Latest version tabs
-# each show what that version changed. Fails when the version has no notes.
+# Prints one version's notes from CHANGES.txt. For CurseForge, the default,
+# they carry a title and version heading and lose pull request references,
+# so the app's Installed version and Latest version tabs each show what that
+# version changed. With target=github only the bullets are printed, as the
+# release text. Fails when the version has no notes.
 #
-# Usage: awk -v version=1.2.0 -f .github/release-notes.awk CHANGES.txt
+# Usage: awk -v version=1.2.0 [-v target=github] -f .github/release-notes.awk CHANGES.txt
 
 /^[^-[:space:]]/ {
     inTagged = (index($0, version " (") == 1)
-    if (inTagged) {
+    if (inTagged && target != "github") {
         print "# SpecSwap: Forever"
         print ""
         print "## " $0
-        found = 1
+        print ""
     }
     next
 }
 
-inTagged {
-    sub(/ \(#[0-9]+\)$/, "")
-    if ($0 ~ /^- /) {
-        notes++
+inTagged && /^- / {
+    if (target != "github") {
+        sub(/ \(#[0-9]+\)$/, "")
     }
+    notes++
     print
 }
 
 END {
-    if (!found || notes == 0) {
+    if (notes == 0) {
         print "CHANGES.txt has no release notes under " version > "/dev/stderr"
         exit 1
     }
