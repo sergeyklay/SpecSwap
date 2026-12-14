@@ -105,14 +105,93 @@ describe("the options page", function()
         assert.are.same({ 5 }, game.usedSets)
     end)
 
-    it("puts Profiles under its own category, which /ssf opens", function()
+    it("lists About, then Profiles, under the settings, which /ssf opens", function()
         local game = LoggedIn()
 
         SlashCmdList.SPECSWAPFOREVER("")
 
         assert.are.equal("SpecSwap: Forever", game.category.name)
-        assert.are.same({ name = "Profiles", parent = game.category.GetID() }, game.subcategory)
+        local subcategories = {}
+        for _, subcategory in ipairs(game.subcategories) do
+            assert.are.equal(game.category.GetID(), subcategory.parent)
+            table.insert(subcategories, subcategory.name)
+        end
+        assert.are.same({ "About", "Profiles" }, subcategories)
         assert.are.equal(game.category.GetID(), game.openedCategory)
+    end)
+end)
+
+describe("the About page", function()
+    local STEPS = {
+        "Getting started",
+        "1. Save an equipment set for each spec in the Equipment Manager.",
+        "2. Optional: save a second layout in Edit Mode.",
+        "3. Optional: keep Carrot on a Stick and riding gloves and boots in your bags.",
+        "4. On the SpecSwap: Forever page, pick a set and a layout for each spec, and your mount gear.",
+        "Then just change spec. Left-click the minimap button or type /ssf swap.",
+    }
+
+    local function SpecLines(lines)
+        local rest = {}
+        for index = #STEPS + 1, #lines do
+            table.insert(rest, lines[index])
+        end
+        return rest
+    end
+
+    it("shows the steps, then what each spec changes, with the active spec marked", function()
+        local game = LoggedIn({
+            equipmentSet = { primary = "resto", secondary = "Feral" },
+            layout = { secondary = "Cat" },
+            cooldownManager = { secondary = "shown" },
+        })
+        game.SwitchSpec(2)
+
+        local lines = game.ShowAbout()
+
+        assert.are.same(STEPS, { unpack(lines, 1, #STEPS) })
+        assert.are.same({
+            "Primary Spec",
+            "Equipment set: resto",
+            "Secondary Spec (active)",
+            "Equipment set: Feral",
+            "Edit Mode layout: Cat",
+            "Cooldown Manager: shown",
+        }, SpecLines(lines))
+    end)
+
+    it("says when a spec changes nothing", function()
+        local game = LoggedIn({ equipmentSet = { secondary = "Feral" } })
+
+        local lines = game.ShowAbout()
+
+        assert.are.same({
+            "Primary Spec (active)",
+            "Nothing to swap.",
+            "Secondary Spec",
+            "Equipment set: Feral",
+        }, SpecLines(lines))
+    end)
+
+    it("marks a set that no longer exists as not found", function()
+        local game = LoggedIn({ equipmentSet = { primary = "resto" } })
+        game.sets[3] = nil
+
+        local lines = game.ShowAbout()
+
+        assert.are.equal("Equipment set: <red>resto (not found)</red>", SpecLines(lines)[2])
+    end)
+
+    it("shows a changed setting the next time it opens, with no stale lines", function()
+        local game = LoggedIn({ equipmentSet = { primary = "resto" }, layout = { primary = "Heal" } })
+        game.ShowAbout()
+
+        game.Setting("primary", "layout").SetValue(nil, "")
+        game.Setting("primary", "equipmentSet").SetValue(nil, "")
+        local lines = game.ShowAbout()
+
+        assert.are.same({ "Primary Spec (active)", "Nothing to swap.", "Secondary Spec", "Nothing to swap." },
+            SpecLines(lines))
     end)
 end)
 

@@ -250,11 +250,12 @@ local function FindBagSlotByGUID(guid)
     end
 end
 
--- Only a general bag takes any item.
+local GENERAL_BAG_FAMILY = 0
+
 local function FirstBagWithFreeSlot()
     for bag = BACKPACK_CONTAINER, NUM_BAG_SLOTS do
         local freeSlots, bagFamily = C_Container.GetContainerNumFreeSlots(bag)
-        if freeSlots > 0 and bagFamily == 0 then
+        if freeSlots > 0 and bagFamily == GENERAL_BAG_FAMILY then
             return bag
         end
     end
@@ -840,17 +841,27 @@ local STATUS_FEATURES = {
     { key = "resourceDisplay", label = "Personal Resource Display" },
 }
 
-local function DescribeSpec(specKey)
-    local parts = {}
+--- Returns what the spec changes, in display order.
+function ns.SpecChanges(specKey)
+    local changes = {}
     for _, feature in ipairs(STATUS_FEATURES) do
         local value = ns.db.profile[feature.key][specKey]
         if value then
-            local text = value
-            if feature.exists and not feature.exists(value) then
-                text = value .. " (not found)"
-            end
-            parts[#parts + 1] = ("%s: %s"):format(feature.label, text)
+            changes[#changes + 1] = {
+                label = feature.label,
+                value = value,
+                missing = feature.exists ~= nil and not feature.exists(value),
+            }
         end
+    end
+    return changes
+end
+
+local function DescribeSpec(specKey)
+    local parts = {}
+    for _, change in ipairs(ns.SpecChanges(specKey)) do
+        local text = change.missing and change.value .. " (not found)" or change.value
+        parts[#parts + 1] = ("%s: %s"):format(change.label, text)
     end
     return #parts > 0 and table.concat(parts, "; ") or "nothing to swap"
 end
