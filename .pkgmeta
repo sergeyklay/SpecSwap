@@ -1,8 +1,8 @@
 package-as: SpecSwapForever
 
 # CurseForge shows this file as the version's changelog. The release workflow
-# builds it from CHANGELOG.md for the pushed tag and then empties the text the
-# packager also posts to the GitHub release.
+# builds it from the pushed tag's section of CHANGES.txt and then replaces the
+# copy the packager posts to the GitHub release with the bare bullets.
 manual-changelog:
   filename: RELEASE_NOTES.md
   markup-type: markdown

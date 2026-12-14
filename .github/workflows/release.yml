@@ -21,14 +21,14 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Build the CurseForge changelog from CHANGELOG.md
-        run: awk -v version="$GITHUB_REF_NAME" -f .github/release-notes.awk CHANGELOG.md > RELEASE_NOTES.md
+      - name: Build the CurseForge changelog from CHANGES.txt
+        run: awk -v version="$GITHUB_REF_NAME" -f .github/release-notes.awk CHANGES.txt > RELEASE_NOTES.md
 
       - uses: BigWigsMods/packager@v2
 
-      - name: Empty the GitHub release text
+      - name: Set the GitHub release text from CHANGES.txt
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" -q .id)
-          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -f body= > /dev/null
+          awk -v version="$GITHUB_REF_NAME" -v target=github -f .github/release-notes.awk CHANGES.txt \
+            | gh release edit "$GITHUB_REF_NAME" --notes-file -
