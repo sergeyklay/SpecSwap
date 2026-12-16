@@ -8,6 +8,8 @@ ns.defaults = {
         layout = {},
         cooldownManager = {},
         resourceDisplay = {},
+        sealSlot = {},
+        forestSlot = {},
         minimap = { hide = false, showInCompartment = true },
         blockAutoPush = false,
         ridingGear = false,
@@ -16,6 +18,8 @@ ns.defaults = {
         knownSets = {},
         autoPushTurnedOff = false,
         mountRecords = {},
+        zoneRecords = {},
+        zoneHolds = {},
     },
 }
 
@@ -122,7 +126,48 @@ local CARROT_ITEM_ID = 11122
 local RIDING_SKILL_ENCHANT_ID = 930
 local MITHRIL_SPURS_ENCHANT_ID = 464
 
-local CARROT_SLOT_LABELS = { first = "First trinket slot", second = "Second trinket slot" }
+ns.SLOT_LABELS = { first = "First trinket slot", second = "Second trinket slot" }
+
+local function Set(list)
+    local set = {}
+    for _, value in ipairs(list) do
+        set[value] = true
+    end
+    return set
+end
+
+-- IDs, never names, so detection works in every client language. A subzone is an area inside an instance that has no map of its own.
+local function Places(places)
+    return { instances = Set(places.instances), uiMaps = Set(places.uiMaps), subzones = places.subzones or {} }
+end
+
+local DAWN_PLACES = Places({ instances = { 329, 289 }, uiMaps = { 1423, 1422 } })
+
+-- The three area groups of the Royal Seals, from the AreaGroupMember table of build 1.60.1.71427 (groups 9324, 9202, 9161).
+local CAVERNOUS = Places({
+    instances = { 34, 36, 43, 70, 90, 229, 230, 249, 349, 389, 409, 469, 2974, 2994, 3052, 3065 },
+    uiMaps = { 1455, 1458 },
+    subzones = { { instance = 2981, area = 16805 } },
+})
+local HAUNTED = Places({
+    instances = { 33, 109, 129, 189, 209, 289, 309, 329, 349, 429, 533, 2921, 2970, 2999, 3065, 3109 },
+    uiMaps = { 1420, 1421, 1422, 1423, 1430, 1431, 1435, 1448, 1458, 2652 },
+    subzones = { { instance = 2981, area = 16590 }, { instance = 2981, area = 16805 }, { instance = 3052, area = 17180 } },
+})
+local FOREST = Places({
+    instances = { 30, 33, 309, 429, 489, 529, 2974, 2981, 2997, 2998, 3001, 3039, 3049 },
+    uiMaps = { 1412, 1417, 1420, 1421, 1422, 1423, 1424, 1425, 1426, 1429, 1431, 1432, 1433, 1434, 1435, 1436, 1437,
+        1438, 1439, 1440, 1442, 1444, 1445, 1447, 1448, 1449, 1450, 1452, 1453, 1457, 2482, 2521, 2548, 2652 },
+    subzones = { { instance = 3052, area = 17183 }, { instance = 3052, area = 17185 }, { instance = 3052, area = 17188 } },
+})
+
+local SEAL_IDS = { PRIEST = 18469, PALADIN = 18472, DRUID = 18470 }
+local SEAL_PLACES = { [18469] = CAVERNOUS, [18472] = HAUNTED, [18470] = FOREST }
+
+-- Other classes' seals share the name but carry no place bonus. Class and faction never change, so both are read once.
+ns.PLACE_SEAL_ID = SEAL_IDS[select(2, UnitClass("player"))]
+ns.FOREST_TRINKET_NAME = UnitFactionGroup("player") == "Horde" and "Jewel of the Guard Captain"
+    or "Cleansed Vilebranch Icon"
 
 local MOUNT_KINDS = {
     {
@@ -152,7 +197,63 @@ local MOUNT_KINDS = {
     },
 }
 
+local FOREST_TRINKET_IDS = { 270225, 270276 }
+
+local function TrinketSlot(choice)
+    return choice == "second" and INVSLOT_TRINKET2 or INVSLOT_TRINKET1
+end
+
+-- The seal and forest rows are stored per spec.
+local function ActiveSpecChoice(rowKey)
+    local specKey = ns.SPEC_KEYS[ns.ActiveGroup()]
+    return specKey and ns.db.profile[rowKey][specKey]
+end
+
+local ZONE_KINDS = {
+    {
+        name = "dawn",
+        zone = true,
+        enabled = function() return ns.db.profile.dawnSlot ~= nil end,
+        putOnSlot = function() return TrinketSlot(ns.db.profile.dawnSlot) end,
+        slots = { INVSLOT_TRINKET1, INVSLOT_TRINKET2 },
+        tiers = { { 13209, 19812 }, { 12846 } },
+        places = DAWN_PLACES,
+    },
+    {
+        name = "seal",
+        zone = true,
+        enabled = function() return ns.PLACE_SEAL_ID ~= nil and ActiveSpecChoice("sealSlot") ~= nil end,
+        putOnSlot = function() return TrinketSlot(ActiveSpecChoice("sealSlot")) end,
+        slots = { INVSLOT_TRINKET1, INVSLOT_TRINKET2 },
+        tiers = { { ns.PLACE_SEAL_ID } },
+        places = SEAL_PLACES[ns.PLACE_SEAL_ID],
+    },
+    {
+        name = "forest",
+        zone = true,
+        enabled = function() return ActiveSpecChoice("forestSlot") ~= nil end,
+        putOnSlot = function() return TrinketSlot(ActiveSpecChoice("forestSlot")) end,
+        slots = { INVSLOT_TRINKET1, INVSLOT_TRINKET2 },
+        tiers = { FOREST_TRINKET_IDS },
+        places = FOREST,
+    },
+}
+
+-- Order is priority: for the trinket slots the mount kinds win, then the zone kinds in the order of the options page.
+local ALL_KINDS = {}
+for _, kinds in ipairs({ MOUNT_KINDS, ZONE_KINDS }) do
+    for _, kind in ipairs(kinds) do
+        ALL_KINDS[#ALL_KINDS + 1] = kind
+    end
+end
+
+local function RecordsOf(kind)
+    return kind.zone and ns.db.char.zoneRecords or ns.db.char.mountRecords
+end
+
 local putOnRequested = false
+-- Set from the moment a set swap starts until a settle finds nothing in flight, so the gear the set takes off is not read as the player's own change.
+local setSwapPending = false
 local retryOnItemUnlocked = false
 local retryOnBagUpdate = false
 -- Bag contents are not reliable before the first BAG_UPDATE_DELAYED.
@@ -169,12 +270,68 @@ local function IsMountedForSwap()
     return IsMounted() and not UnitOnTaxi("player")
 end
 
+-- nil means the game cannot say where the player is yet.
+local function CurrentPlace()
+    local _, instanceType, _, _, _, _, _, instanceID = GetInstanceInfo()
+    local subzone = GetSubZoneText()
+    if instanceType ~= "none" then
+        return { instance = instanceID, subzone = subzone }
+    end
+    local map = C_Map.GetBestMapForUnit("player")
+    if not map then
+        return nil
+    end
+    local maps = {}
+    while map and map ~= 0 do
+        maps[#maps + 1] = map
+        local info = C_Map.GetMapInfo(map)
+        map = info and info.parentMapID
+    end
+    return { maps = maps, subzone = subzone }
+end
+
+local function InPlaces(places, place)
+    if places.instances[place.instance] then
+        return true
+    end
+    for _, map in ipairs(place.maps or {}) do
+        if places.uiMaps[map] then
+            return true
+        end
+    end
+    -- Both sides come from the game in the client's language, so the comparison holds in every language.
+    for _, subzone in ipairs(places.subzones) do
+        if subzone.instance == place.instance and place.subzone ~= ""
+            and C_Map.GetAreaInfo(subzone.area) == place.subzone then
+            return true
+        end
+    end
+    return false
+end
+
 local function EnchantID(link)
     return tonumber(link and link:match("|Hitem:%d*:(%d*)"))
 end
 
+local function InTier(tier, itemID)
+    for _, id in ipairs(tier) do
+        if id == itemID then
+            return true
+        end
+    end
+    return false
+end
+
 local function MatchesKind(kind, itemID, link)
     if not itemID then
+        return false
+    end
+    if kind.tiers then
+        for _, tier in ipairs(kind.tiers) do
+            if InTier(tier, itemID) then
+                return true
+            end
+        end
         return false
     end
     if kind.itemID then
@@ -233,10 +390,23 @@ local function BagSlots()
 end
 
 -- An unbound item would open the bind confirmation, and a locked one is already part of another request.
-local function FirstCandidate(kind)
+local function FirstCandidateWhere(matches)
     for bag, slot in BagSlots() do
         local info = C_Container.GetContainerItemInfo(bag, slot)
-        if info and info.isBound and not info.isLocked and MatchesKind(kind, info.itemID, info.hyperlink) then
+        if info and info.isBound and not info.isLocked and matches(info) then
+            return bag, slot
+        end
+    end
+end
+
+-- A kind with tiers takes the first item of its best tier that is in the bags.
+local function FirstCandidate(kind)
+    if not kind.tiers then
+        return FirstCandidateWhere(function(info) return MatchesKind(kind, info.itemID, info.hyperlink) end)
+    end
+    for _, tier in ipairs(kind.tiers) do
+        local bag, slot = FirstCandidateWhere(function(info) return InTier(tier, info.itemID) end)
+        if bag then
             return bag, slot
         end
     end
@@ -300,32 +470,62 @@ local function SwapInProgress(kind, record)
     return false
 end
 
+local function ItemID(link)
+    return tonumber(link and link:match("|Hitem:(%d+)"))
+end
+
+local function RecordPlacedAt(guid)
+    if not guid then
+        return nil
+    end
+    for _, kind in ipairs(ALL_KINDS) do
+        local record = RecordsOf(kind)[kind.name]
+        if record and record.placed == guid then
+            return record
+        end
+    end
+end
+
 local function PutOn(kind)
     if WornGearSlot(kind) then
-        return
+        return false
     end
     local target = kind.putOnSlot()
     if IsInventoryItemLocked(target) then
-        return
+        if kind.zone then
+            retryOnItemUnlocked = true
+        end
+        return false
     end
     local bag, bagSlot = FirstCandidate(kind)
     if not bag then
-        return
+        if kind.zone and not bagsSeen then
+            retryOnBagUpdate = true
+        end
+        return false
     end
-    local record = {
-        slot = target,
-        placed = GUIDAtBag(bag, bagSlot),
-        removed = GUIDAtEquipmentSlot(target),
-        link = GetInventoryItemLink("player", target),
-    }
-    if Equip(bag, bagSlot, target) then
-        ns.db.char.mountRecords[kind.name] = record
+    local atTarget = GUIDAtEquipmentSlot(target)
+    -- Another kind's item is about to leave this slot, so what to put back is what that kind took out.
+    local under = RecordPlacedAt(atTarget)
+    local record = { slot = target, placed = GUIDAtBag(bag, bagSlot) }
+    if under then
+        record.removed, record.link = under.removed, under.link
+    else
+        record.removed, record.link = atTarget, GetInventoryItemLink("player", target)
     end
+    if not Equip(bag, bagSlot, target) then
+        return false
+    end
+    RecordsOf(kind)[kind.name] = record
+    if under then
+        under.back = true
+    end
+    return true
 end
 
 local function GiveUpOnPutBack(kind, record)
     ns.Print(record.link .. " could not be put back on.")
-    ns.db.char.mountRecords[kind.name] = nil
+    RecordsOf(kind)[kind.name] = nil
 end
 
 local function PutBack(kind, record, slot)
@@ -341,8 +541,11 @@ local function PutBack(kind, record, slot)
         end
         if C_Container.GetContainerItemInfo(bag, bagSlot).isLocked then
             retryOnItemUnlocked = true
-        elseif not Equip(bag, bagSlot, slot) then
-            GiveUpOnPutBack(kind, record)
+        else
+            record.back = true
+            if not Equip(bag, bagSlot, slot) then
+                GiveUpOnPutBack(kind, record)
+            end
         end
         return
     end
@@ -356,15 +559,81 @@ local function PutBack(kind, record, slot)
         retryOnBagUpdate = true
         return
     end
+    record.back = true
     TakeOff(slot, bag)
 end
 
+local function HoldKind(kind)
+    ns.db.char.zoneHolds[kind.name] = true
+end
+
+-- An item that left its slots on its own was taken by the player, who then owns the slot until leaving the place.
+local function DropRecord(kind, record)
+    RecordsOf(kind)[kind.name] = nil
+    if record.placed and not record.back and not setSwapPending then
+        if kind.zone then
+            HoldKind(kind)
+        end
+        for _, zoneKind in ipairs(ZONE_KINDS) do
+            if zoneKind.enabled() and zoneKind.putOnSlot() == record.slot then
+                HoldKind(zoneKind)
+            end
+        end
+    end
+end
+
+local function ZoneKindActive(kind, place)
+    return kind.enabled() and place ~= nil and InPlaces(kind.places, place)
+        and not ns.db.char.zoneHolds[kind.name] and not UnitOnTaxi("player")
+end
+
+local function AnyZoneKindEnabled()
+    for _, kind in ipairs(ZONE_KINDS) do
+        if kind.enabled() then
+            return true
+        end
+    end
+    return false
+end
+
+local function AnyZoneKindActive(place)
+    for _, kind in ipairs(ZONE_KINDS) do
+        if ZoneKindActive(kind, place) then
+            return true
+        end
+    end
+    return false
+end
+
+local function Keeps(kind, slot, mounted, place)
+    if not kind.zone then
+        return mounted
+    end
+    return place == nil or UnitOnTaxi("player") or (ZoneKindActive(kind, place) and slot == kind.putOnSlot())
+end
+
+local function ReleaseHolds(place)
+    local holds = ns.db.char.zoneHolds
+    for _, kind in ipairs(ZONE_KINDS) do
+        if holds[kind.name] and not InPlaces(kind.places, place) then
+            holds[kind.name] = nil
+        end
+    end
+end
+
+local function ReleaseAllHolds()
+    local holds = ns.db.char.zoneHolds
+    for name in pairs(holds) do
+        holds[name] = nil
+    end
+end
+
 -- A record outlives its put-back until the next trigger, and the set may put that same gear on again, which the record would then undo.
-local function DropRecordsOfRemovedGear(records)
-    for _, kind in ipairs(MOUNT_KINDS) do
-        local record = records[kind.name]
+local function DropRecordsOfRemovedGear()
+    for _, kind in ipairs(ALL_KINDS) do
+        local record = RecordsOf(kind)[kind.name]
         if record and record.placed and not GUIDHeldSlot(kind, record.placed) and not SwapInProgress(kind, record) then
-            records[kind.name] = nil
+            DropRecord(kind, record)
         end
     end
 end
@@ -379,28 +648,31 @@ local function SetClaimsWornGear(kind, wornSlot, ignored, itemIDs)
     return false
 end
 
--- A set that ignores the slot the mount gear replaced still lets the removed item go back there.
-local function YieldToSet(records, kind, ignored)
-    if ignored[records[kind.name].slot] then
-        records[kind.name].placed = nil
+-- A set that ignores the slot the managed gear replaced still lets the removed item go back there.
+local function YieldToSet(kind, record, ignored)
+    if ignored[record.slot] then
+        record.placed = nil
     else
-        records[kind.name] = nil
+        RecordsOf(kind)[kind.name] = nil
     end
 end
 
+local function HasRecords()
+    return next(ns.db.char.mountRecords) ~= nil or next(ns.db.char.zoneRecords) ~= nil
+end
+
 local function ReleaseSlotsTakenBySet(setID)
-    local records = ns.db.char.mountRecords
-    if next(records) == nil then
+    if not HasRecords() then
         return
     end
-    DropRecordsOfRemovedGear(records)
+    DropRecordsOfRemovedGear()
     local ignored = C_EquipmentSet.GetIgnoredSlots(setID) or {}
     local itemIDs = C_EquipmentSet.GetItemIDs(setID) or {}
-    for _, kind in ipairs(MOUNT_KINDS) do
-        local record = records[kind.name]
+    for _, kind in ipairs(ALL_KINDS) do
+        local record = RecordsOf(kind)[kind.name]
         local wornSlot = record and record.placed and GUIDHeldSlot(kind, record.placed)
         if wornSlot and SetClaimsWornGear(kind, wornSlot, ignored, itemIDs) then
-            YieldToSet(records, kind, ignored)
+            YieldToSet(kind, record, ignored)
         end
     end
 end
@@ -415,14 +687,47 @@ local function PutBackSlot(kind, record)
     end
 end
 
--- The only place mount gear changes.
-local function SettleMountGear()
+-- The zone kind that takes over a slot a record gives up, in one swap. It stays out when the item to put back is one of its own, because the plain put-back returns that item and the kind then finds it worn.
+local function HeirOf(record, slot, place)
+    if not record.placed then
+        return nil
+    end
+    for _, kind in ipairs(ZONE_KINDS) do
+        if ZoneKindActive(kind, place) and kind.putOnSlot() == slot
+            and not RecordsOf(kind)[kind.name] and not WornGearSlot(kind) and FirstCandidate(kind)
+            and not MatchesKind(kind, ItemID(record.link), record.link) then
+            return kind
+        end
+    end
+end
+
+local function NeedsPlace()
+    return AnyZoneKindEnabled() or next(ns.db.char.zoneRecords) ~= nil or next(ns.db.char.zoneHolds) ~= nil
+end
+
+local function HasWork(place)
+    return HasRecords() or putOnRequested or AnyZoneKindActive(place)
+end
+
+-- A mount kind takes part only while mounted, a zone kind only while active.
+local function TakesPart(kind, record, mounted, place)
+    if kind.zone then
+        return ZoneKindActive(kind, place)
+    end
+    return mounted and (record ~= nil or kind.enabled())
+end
+
+-- The only place managed gear changes.
+local function SettleGear()
     if not ns.db then
         return
     end
-    local records = ns.db.char.mountRecords
-    if next(records) == nil and not putOnRequested then
-        retryOnItemUnlocked, retryOnBagUpdate = false, false
+    local place = NeedsPlace() and CurrentPlace() or nil
+    if place then
+        ReleaseHolds(place)
+    end
+    if not HasWork(place) then
+        retryOnItemUnlocked, retryOnBagUpdate, setSwapPending = false, false, false
         return
     end
     if IsBlocked() then
@@ -430,30 +735,57 @@ local function SettleMountGear()
     end
     retryOnItemUnlocked, retryOnBagUpdate = false, false
     local mounted = IsMountedForSwap()
-    for _, kind in ipairs(MOUNT_KINDS) do
-        local record = records[kind.name]
+    local inFlight = false
+    local inProgress = {}
+    -- Finished records go first, so a kind whose put-back is done can take over its slot in this same run.
+    for _, kind in ipairs(ALL_KINDS) do
+        local record = RecordsOf(kind)[kind.name]
         if record and SwapInProgress(kind, record) then
             retryOnItemUnlocked = true
-        elseif record then
-            if mounted then
+            inFlight = true
+            inProgress[kind] = true
+        elseif record and not PutBackSlot(kind, record) then
+            DropRecord(kind, record)
+        end
+    end
+    for _, kind in ipairs(ALL_KINDS) do
+        local record = RecordsOf(kind)[kind.name]
+        local slot = record and not inProgress[kind] and PutBackSlot(kind, record)
+        if slot then
+            if Keeps(kind, slot, mounted, place) then
+                record.back = nil
                 record.noRoomShown = nil
-            end
-            local slot = PutBackSlot(kind, record)
-            if not slot then
-                records[kind.name] = nil
-            elseif not mounted then
-                PutBack(kind, record, slot)
+            else
+                local heir = HeirOf(record, slot, place)
+                if not (heir and PutOn(heir)) then
+                    PutBack(kind, record, slot)
+                    -- A zone item put back from a slot its row no longer names may belong in another slot here, which only a run after the swap can see.
+                    if kind.zone then
+                        retryOnItemUnlocked = true
+                    end
+                end
             end
         end
     end
-    if mounted and putOnRequested then
-        for _, kind in ipairs(MOUNT_KINDS) do
-            if kind.enabled() and not records[kind.name] then
-                PutOn(kind)
+    local claimed = {}
+    for _, kind in ipairs(ALL_KINDS) do
+        local record = RecordsOf(kind)[kind.name]
+        if TakesPart(kind, record, mounted, place) then
+            local worn = WornGearSlot(kind)
+            if worn then
+                claimed[worn] = true
+            elseif not record and (kind.zone or putOnRequested) then
+                local target = kind.putOnSlot()
+                if not claimed[target] and PutOn(kind) then
+                    claimed[target] = true
+                end
             end
         end
     end
     putOnRequested = false
+    if not inFlight then
+        setSwapPending = false
+    end
 end
 
 local function EquipSet(setName)
@@ -603,6 +935,10 @@ function ns.Apply(group, withGear)
         applyAfterCombat = { group = group, withGear = withGear or (applyAfterCombat and applyAfterCombat.withGear) }
         return
     end
+    if withGear then
+        ReleaseAllHolds()
+        setSwapPending = true
+    end
 
     local settings = ns.db.profile
     if settings.cooldownManager[key] then
@@ -621,6 +957,12 @@ end
 
 function ns.ApplyCurrent()
     ns.Apply(ns.ActiveGroup(), false)
+end
+
+-- The set goes on first, then the managed gear is settled against it.
+function ns.ApplyNow()
+    ns.Apply(ns.ActiveGroup(), true)
+    SettleGear()
 end
 
 local SPEC_NAMES = { [1] = "Primary Spec", [2] = "Secondary Spec" }
@@ -739,6 +1081,9 @@ frame:RegisterEvent("EQUIPMENT_SETS_CHANGED")
 frame:RegisterEvent("EQUIPMENT_SWAP_FINISHED")
 frame:RegisterEvent("PLAYER_MOUNT_DISPLAY_CHANGED")
 frame:RegisterEvent("PLAYER_ALIVE")
+frame:RegisterEvent("ZONE_CHANGED")
+frame:RegisterEvent("ZONE_CHANGED_INDOORS")
+frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 frame:RegisterEvent("PLAYER_UNGHOST")
 frame:RegisterEvent("PLAYER_CONTROL_LOST")
 frame:RegisterEvent("PLAYER_CONTROL_GAINED")
@@ -778,7 +1123,12 @@ frame:SetScript("OnEvent", function(self, event, ...)
             EventUtil.ContinueOnVariablesLoaded(ApplyAutoPush)
         end
         -- Every loading screen can leave the player dismounted.
-        C_Timer.After(0, SettleMountGear)
+        C_Timer.After(0, SettleGear)
+        -- The map can take a moment to be known after a loading screen, and a player who stands still crosses no zone event.
+        if ns.db and AnyZoneKindEnabled() then
+            C_Timer.After(1, SettleGear)
+            C_Timer.After(4, SettleGear)
+        end
     elseif event == "EDIT_MODE_LAYOUTS_UPDATED" then
         self:UnregisterEvent("EDIT_MODE_LAYOUTS_UPDATED")
         -- Let Blizzard's own handler for this event finish first.
@@ -799,7 +1149,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
             if applyGear then
                 ns.Apply(ns.ActiveGroup(), true)
             end
-            SettleMountGear()
+            SettleGear()
         end)
     elseif event == "PLAYER_REGEN_ENABLED" then
         if applyAfterCombat then
@@ -807,23 +1157,24 @@ frame:SetScript("OnEvent", function(self, event, ...)
             applyAfterCombat = nil
             ns.Apply(work.group, work.withGear)
         end
-        SettleMountGear()
+        SettleGear()
     elseif event == "PLAYER_MOUNT_DISPLAY_CHANGED" then
         putOnRequested = IsMountedForSwap()
         -- The game can report a cast that dismounted the player a frame later.
-        C_Timer.After(0, SettleMountGear)
+        C_Timer.After(0, SettleGear)
     elseif event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST"
         or event == "PLAYER_CONTROL_LOST" or event == "PLAYER_CONTROL_GAINED"
-        or event == "UNIT_SPELLCAST_CHANNEL_STOP" then
-        C_Timer.After(0, SettleMountGear)
+        or event == "UNIT_SPELLCAST_CHANNEL_STOP" or event == "ZONE_CHANGED"
+        or event == "ZONE_CHANGED_INDOORS" or event == "ZONE_CHANGED_NEW_AREA" then
+        C_Timer.After(0, SettleGear)
     elseif event == "ITEM_UNLOCKED" then
         if retryOnItemUnlocked then
-            C_Timer.After(0, SettleMountGear)
+            C_Timer.After(0, SettleGear)
         end
     elseif event == "BAG_UPDATE_DELAYED" then
         bagsSeen = true
         if retryOnBagUpdate then
-            C_Timer.After(0, SettleMountGear)
+            C_Timer.After(0, SettleGear)
         end
     end
 end)
@@ -841,6 +1192,13 @@ local STATUS_FEATURES = {
     },
     { key = "cooldownManager", label = "Cooldown Manager" },
     { key = "resourceDisplay", label = "Personal Resource Display" },
+    {
+        key = "sealSlot",
+        label = "Royal Seal of Eldre'Thalas",
+        listed = function() return ns.PLACE_SEAL_ID ~= nil end,
+        valueLabels = ns.SLOT_LABELS,
+    },
+    { key = "forestSlot", label = ns.FOREST_TRINKET_NAME, valueLabels = ns.SLOT_LABELS },
 }
 
 --- Returns what the spec changes, in display order.
@@ -848,10 +1206,10 @@ function ns.SpecChanges(specKey)
     local changes = {}
     for _, feature in ipairs(STATUS_FEATURES) do
         local value = ns.db.profile[feature.key][specKey]
-        if value then
+        if value and (not feature.listed or feature.listed()) then
             changes[#changes + 1] = {
                 label = feature.label,
-                value = value,
+                value = feature.valueLabels and feature.valueLabels[value] or value,
                 missing = feature.exists ~= nil and not feature.exists(value),
             }
         end
@@ -872,12 +1230,20 @@ local function DescribeMount()
     local profile = ns.db.profile
     local parts = {}
     if profile.carrotSlot then
-        parts[#parts + 1] = "Carrot on a Stick: " .. CARROT_SLOT_LABELS[profile.carrotSlot]
+        parts[#parts + 1] = "Carrot on a Stick: " .. ns.SLOT_LABELS[profile.carrotSlot]
     end
     if profile.ridingGear then
         parts[#parts + 1] = "Wear riding gloves and boots: on"
     end
     return "Mount: " .. (#parts > 0 and table.concat(parts, "; ") or "nothing to swap")
+end
+
+local function DescribeZoneTrinkets()
+    local slot = ns.db.profile.dawnSlot
+    if not slot then
+        return "Zone Trinkets: nothing to swap"
+    end
+    return "Zone Trinkets: Argent Dawn trinket: " .. ns.SLOT_LABELS[slot]
 end
 
 local function DescribeAutoPush()
@@ -900,6 +1266,7 @@ local function PrintStatus()
         ns.Print(("%s: %s"):format(name, DescribeSpec(specKey)))
     end
     ns.Print(DescribeMount())
+    ns.Print(DescribeZoneTrinkets())
     ns.Print(DescribeAutoPush())
 end
 
@@ -907,7 +1274,7 @@ SLASH_SPECSWAPFOREVER1 = "/ssf"
 SlashCmdList.SPECSWAPFOREVER = function(message)
     message = strtrim(message or ""):lower()
     if message == "apply" then
-        ns.Apply(ns.ActiveGroup(), true)
+        ns.ApplyNow()
     elseif message == "status" then
         PrintStatus()
     elseif message == "swap" then

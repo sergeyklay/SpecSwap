@@ -26,6 +26,91 @@ local EQUIP_LOCATION_SLOTS = {
     INVTYPE_FEET = { [8] = true },
 }
 
+-- The UiMap table of the wago.tools DB2 export for product wowf, build 1.60.1.71427, as mapID, parentMapID, and mapType. Dungeons have no UiMap in Forever, so a test that needs a child map adds one to game.uiMaps.
+local UI_MAPS = {
+    [947] = { mapID = 947, parentMapID = 0, mapType = 1 }, -- Azeroth
+    [1411] = { mapID = 1411, parentMapID = 1414, mapType = 3 }, -- Durotar
+    [1412] = { mapID = 1412, parentMapID = 1414, mapType = 3 }, -- Mulgore
+    [1413] = { mapID = 1413, parentMapID = 1414, mapType = 3 }, -- The Barrens
+    [1414] = { mapID = 1414, parentMapID = 947, mapType = 2 }, -- Kalimdor
+    [1415] = { mapID = 1415, parentMapID = 947, mapType = 2 }, -- Eastern Kingdoms
+    [1416] = { mapID = 1416, parentMapID = 1415, mapType = 3 }, -- Alterac Mountains
+    [1417] = { mapID = 1417, parentMapID = 1415, mapType = 3 }, -- Arathi Highlands
+    [1418] = { mapID = 1418, parentMapID = 1415, mapType = 3 }, -- Badlands
+    [1419] = { mapID = 1419, parentMapID = 1415, mapType = 3 }, -- Blasted Lands
+    [1420] = { mapID = 1420, parentMapID = 1415, mapType = 3 }, -- Tirisfal Glades
+    [1421] = { mapID = 1421, parentMapID = 1415, mapType = 3 }, -- Silverpine Forest
+    [1422] = { mapID = 1422, parentMapID = 1415, mapType = 3 }, -- Western Plaguelands
+    [1423] = { mapID = 1423, parentMapID = 1415, mapType = 3 }, -- Eastern Plaguelands
+    [1424] = { mapID = 1424, parentMapID = 1415, mapType = 3 }, -- Hillsbrad Foothills
+    [1425] = { mapID = 1425, parentMapID = 1415, mapType = 3 }, -- The Hinterlands
+    [1426] = { mapID = 1426, parentMapID = 1415, mapType = 3 }, -- Dun Morogh
+    [1427] = { mapID = 1427, parentMapID = 1415, mapType = 3 }, -- Searing Gorge
+    [1428] = { mapID = 1428, parentMapID = 1415, mapType = 3 }, -- Burning Steppes
+    [1429] = { mapID = 1429, parentMapID = 1415, mapType = 3 }, -- Elwynn Forest
+    [1430] = { mapID = 1430, parentMapID = 1415, mapType = 3 }, -- Deadwind Pass
+    [1431] = { mapID = 1431, parentMapID = 1415, mapType = 3 }, -- Duskwood
+    [1432] = { mapID = 1432, parentMapID = 1415, mapType = 3 }, -- Loch Modan
+    [1433] = { mapID = 1433, parentMapID = 1415, mapType = 3 }, -- Redridge Mountains
+    [1434] = { mapID = 1434, parentMapID = 1415, mapType = 3 }, -- Stranglethorn Vale
+    [1435] = { mapID = 1435, parentMapID = 1415, mapType = 3 }, -- Swamp of Sorrows
+    [1436] = { mapID = 1436, parentMapID = 1415, mapType = 3 }, -- Westfall
+    [1437] = { mapID = 1437, parentMapID = 1415, mapType = 3 }, -- Wetlands
+    [1438] = { mapID = 1438, parentMapID = 1414, mapType = 3 }, -- Teldrassil
+    [1439] = { mapID = 1439, parentMapID = 1414, mapType = 3 }, -- Darkshore
+    [1440] = { mapID = 1440, parentMapID = 1414, mapType = 3 }, -- Ashenvale
+    [1441] = { mapID = 1441, parentMapID = 1414, mapType = 3 }, -- Thousand Needles
+    [1442] = { mapID = 1442, parentMapID = 1414, mapType = 3 }, -- Stonetalon Mountains
+    [1443] = { mapID = 1443, parentMapID = 1414, mapType = 3 }, -- Desolace
+    [1444] = { mapID = 1444, parentMapID = 1414, mapType = 3 }, -- Feralas
+    [1445] = { mapID = 1445, parentMapID = 1414, mapType = 3 }, -- Dustwallow Marsh
+    [1446] = { mapID = 1446, parentMapID = 1414, mapType = 3 }, -- Tanaris
+    [1447] = { mapID = 1447, parentMapID = 1414, mapType = 3 }, -- Azshara
+    [1448] = { mapID = 1448, parentMapID = 1414, mapType = 3 }, -- Felwood
+    [1449] = { mapID = 1449, parentMapID = 1414, mapType = 3 }, -- Un'Goro Crater
+    [1450] = { mapID = 1450, parentMapID = 1414, mapType = 3 }, -- Moonglade
+    [1451] = { mapID = 1451, parentMapID = 1414, mapType = 3 }, -- Silithus
+    [1452] = { mapID = 1452, parentMapID = 1414, mapType = 3 }, -- Winterspring
+    [1453] = { mapID = 1453, parentMapID = 1415, mapType = 3 }, -- Stormwind City
+    [1454] = { mapID = 1454, parentMapID = 1414, mapType = 3 }, -- Orgrimmar
+    [1455] = { mapID = 1455, parentMapID = 1415, mapType = 3 }, -- Ironforge
+    [1456] = { mapID = 1456, parentMapID = 1414, mapType = 3 }, -- Thunder Bluff
+    [1457] = { mapID = 1457, parentMapID = 1414, mapType = 3 }, -- Darnassus
+    [1458] = { mapID = 1458, parentMapID = 1415, mapType = 3 }, -- Undercity
+    [1459] = { mapID = 1459, parentMapID = 1424, mapType = 6 }, -- Alterac Valley
+    [1460] = { mapID = 1460, parentMapID = 1413, mapType = 6 }, -- Warsong Gulch
+    [1461] = { mapID = 1461, parentMapID = 1417, mapType = 6 }, -- Arathi Basin
+    [1463] = { mapID = 1463, parentMapID = 0, mapType = 2 }, -- Eastern Kingdoms
+    [1464] = { mapID = 1464, parentMapID = 0, mapType = 2 }, -- Kalimdor
+    [2482] = { mapID = 2482, parentMapID = 1414, mapType = 3 }, -- Mount Hyjal
+    [2521] = { mapID = 2521, parentMapID = 947, mapType = 3 }, -- Zephras Isle
+    [2524] = { mapID = 2524, parentMapID = 1414, mapType = 6 }, -- Darkspear Islands
+    [2548] = { mapID = 2548, parentMapID = 1415, mapType = 3 }, -- Riverglades
+    [2652] = { mapID = 2652, parentMapID = 1414, mapType = 3 }, -- Shen'dralas
+    [2665] = { mapID = 2665, parentMapID = 0, mapType = 3 }, -- Zephras Isle
+}
+
+-- AreaTable names of build 1.60.1.71427 for the subzones of the area groups, and the one a test reads in another zone.
+local AREA_NAMES = {
+    [35] = "Booty Bay",
+    [16590] = "Verdant Labyrinth",
+    [16805] = "The Undergrove",
+    [17180] = "The Barrow Deeps",
+    [17183] = "Blackmaw Den",
+    [17185] = "Fungi Forest",
+    [17188] = "Lair of the Seer",
+}
+
+local DEFAULT_PLACE = { instanceType = "none", instanceID = 1, uiMapID = 1411, subzone = "" }
+
+-- Compiled once per run: a client loads the same two files again and again.
+local chunks = {}
+
+local function Chunk(file)
+    chunks[file] = chunks[file] or assert(loadfile(file))
+    return chunks[file]
+end
+
 -- By item ID, for C_Item.GetItemInfoInstant. Never cleared, so items made
 -- when a spec file loads outlive Wow.Unload.
 local knownItems = {}
@@ -158,7 +243,19 @@ function Wow.Load(options)
         slotChanges = {},
         refusedSwaps = 0,
         castsInterrupted = 0,
+        class = options.class or "WARRIOR",
+        faction = options.faction or "Alliance",
+        uiMaps = DeepCopy(UI_MAPS),
+        areaNames = options.areaNames or CopyFlat(AREA_NAMES),
+        now = 0,
+        timers = {},
+        timerCount = 0,
     }
+    -- A false uiMapID stands for the nil the game returns before it knows the map.
+    game.place = CopyFlat(DEFAULT_PLACE)
+    for key, value in pairs(options.place or {}) do
+        game.place[key] = value
+    end
     for name, value in pairs(CLIENT_CONSTANTS) do
         _G[name] = value
     end
@@ -191,7 +288,16 @@ function Wow.Load(options)
             return "Fishing"
         end
     end
-    C_Timer = { After = function(_, callback) callback() end }
+    C_Timer = {
+        After = function(delay, callback)
+            if delay <= 0 then
+                callback()
+                return
+            end
+            game.timerCount = game.timerCount + 1
+            table.insert(game.timers, { due = game.now + delay, order = game.timerCount, callback = callback })
+        end,
+    }
     C_CVar = {
         GetCVar = function(name) return game.cvars[name] end,
         SetCVar = function(name, value) game.cvars[name] = value end,
@@ -305,6 +411,27 @@ function Wow.Load(options)
     UnitOnTaxi = function() return game.onTaxi end
     UnitAffectingCombat = function() return game.inCombat end
     UnitIsDeadOrGhost = function() return game.dead end
+
+    UnitClass = function(unit)
+        assert(unit == "player", "the fake knows only the player")
+        return game.class, game.class, 1
+    end
+    UnitFactionGroup = function(unit)
+        assert(unit == "player", "the fake knows only the player")
+        return game.faction, game.faction
+    end
+    GetInstanceInfo = function()
+        return "Place", game.place.instanceType, 0, "", 0, 0, false, game.place.instanceID, 0, 0, false
+    end
+    C_Map = {
+        GetBestMapForUnit = function(unit)
+            assert(unit == "player", "the fake knows only the player")
+            return game.place.uiMapID or nil
+        end,
+        GetMapInfo = function(mapID) return game.uiMaps[mapID] end,
+        GetAreaInfo = function(areaID) return game.areaNames[areaID] end,
+    }
+    GetSubZoneText = function() return game.place.subzone end
 
     GetInventoryItemID = function(unit, slot)
         assert(unit == "player", "the fake knows only the player")
@@ -541,6 +668,7 @@ function Wow.Load(options)
     -- Readable stand-ins for the game's color escape codes.
     NORMAL_FONT_COLOR = { WrapTextInColorCode = function(_, text) return text end }
     RED_FONT_COLOR = { WrapTextInColorCode = function(_, text) return "<red>" .. text .. "</red>" end }
+    LINK_FONT_COLOR = { WrapTextInColorCode = function(_, text) return "<link>" .. text .. "</link>" end }
 
     C_EquipmentSet = {
         GetEquipmentSetIDs = function()
@@ -733,6 +861,16 @@ function Wow.Load(options)
 
     local CATEGORY_ID = 42
     local page = game.optionsPage
+
+    -- Like the game's initializers, a row can carry predicates that decide whether the list shows it.
+    local function NewRow(kind, setting)
+        local row = { kind = kind, name = setting.name, setting = setting, predicates = {} }
+        function row:AddShownPredicate(predicate)
+            table.insert(self.predicates, predicate)
+        end
+        table.insert(page, row)
+        return row
+    end
     Settings = {
         VarType = { String = "string", Boolean = "boolean" },
         RegisterVerticalLayoutCategory = function(name)
@@ -755,11 +893,11 @@ function Wow.Load(options)
         CreateDropdown = function(_, setting, getOptions, tooltip)
             setting.getOptions = getOptions
             setting.tooltip = tooltip
-            table.insert(page, { kind = "dropdown", name = setting.name, setting = setting })
+            return NewRow("dropdown", setting)
         end,
         CreateCheckbox = function(_, setting, tooltip)
             setting.tooltip = tooltip
-            table.insert(page, { kind = "checkbox", name = setting.name, setting = setting })
+            return NewRow("checkbox", setting)
         end,
         CreateControlTextContainer = function()
             local data = {}
@@ -786,13 +924,53 @@ function Wow.Load(options)
     end
 
     game.ns = {}
-    assert(loadfile("Core.lua"))(ADDON_NAME, game.ns)
-    assert(loadfile("Options.lua"))(ADDON_NAME, game.ns)
+    Chunk("Core.lua")(ADDON_NAME, game.ns)
+    Chunk("Options.lua")(ADDON_NAME, game.ns)
 
     function game.Fire(event, ...)
         if game.registered[event] then
             frame.script(frame, event, ...)
         end
+    end
+
+    -- An open-world move fires the zone event alone; a move into, out of, or between instances goes through a loading screen first.
+    function game.GoTo(place)
+        local previous = game.place
+        game.place = CopyFlat(DEFAULT_PLACE)
+        for key, value in pairs(place) do
+            game.place[key] = value
+        end
+        if previous.instanceType ~= "none" or game.place.instanceType ~= "none" then
+            game.Fire("PLAYER_ENTERING_WORLD", false, false)
+        end
+        game.Fire("ZONE_CHANGED_NEW_AREA")
+    end
+
+    function game.Subzone(text, indoors)
+        game.place.subzone = text
+        game.Fire(indoors and "ZONE_CHANGED_INDOORS" or "ZONE_CHANGED")
+    end
+
+    -- Runs the delayed callbacks that fall due, earliest first, including those they queue.
+    function game.Wait(seconds)
+        local deadline = game.now + seconds
+        while true do
+            local soonest
+            for index, timer in ipairs(game.timers) do
+                local earlier = soonest == nil or timer.due < game.timers[soonest].due
+                    or (timer.due == game.timers[soonest].due and timer.order < game.timers[soonest].order)
+                if timer.due <= deadline and earlier then
+                    soonest = index
+                end
+            end
+            if not soonest then
+                break
+            end
+            local timer = table.remove(game.timers, soonest)
+            game.now = math.max(game.now, timer.due)
+            timer.callback()
+        end
+        game.now = deadline
     end
 
     function game.Worn(slot)
@@ -917,6 +1095,20 @@ function Wow.Load(options)
             current = nextLine
         end
         return lines, page
+    end
+
+    function game.ShownRows()
+        local names = {}
+        for _, row in ipairs(page) do
+            local shown = true
+            for _, predicate in ipairs(row.predicates or {}) do
+                shown = shown and predicate()
+            end
+            if shown then
+                table.insert(names, row.name)
+            end
+        end
+        return names
     end
 
     function game.Setting(specKey, featureKey)

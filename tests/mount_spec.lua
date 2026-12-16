@@ -833,13 +833,14 @@ describe("/ssf status", function()
     }
 
     for _, row in ipairs(rows) do
-        it("prints '" .. row.text .. "' right before the Action Bars line", function()
+        it("prints '" .. row.text .. "' right before the Zone Trinkets line", function()
             local game = LoggedIn({ profile = row.profile })
 
             SlashCmdList.SPECSWAPFOREVER("status")
 
             local printed = game.printed
-            assert.are.equal(PREFIX .. row.text, printed[#printed - 1])
+            assert.are.equal(PREFIX .. row.text, printed[#printed - 2])
+            assert.is_truthy(printed[#printed - 1]:find("Zone Trinkets", 1, true))
             assert.is_truthy(printed[#printed]:find("Action Bars", 1, true))
         end)
     end
