@@ -185,7 +185,6 @@ describe("the addon structure", function()
         end
     end
 
-    -- The imports are the block of import lines after the M-2 line; blank lines may sit between them.
     local function ParsedFiles()
         local parsed = {}
         for position, source in ipairs(Sources()) do

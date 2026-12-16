@@ -547,7 +547,6 @@ describe("a channel", function()
         assert.are.equal(ORIGINAL_WORN, WornLine(game))
     end)
 
-    -- The first case, with the channel's end as the only event, fixes the number of requests; the other orders must send no more.
     local END_EVENTS = {
         { name = CHANNEL_STOP .. " alone", events = { CHANNEL_STOP } },
         { name = CAST_STOP .. " then " .. CHANNEL_STOP, events = { CAST_STOP, CHANNEL_STOP } },

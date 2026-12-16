@@ -23,6 +23,7 @@ local PARAGRAPH_GAP = 16
 local HEADER_GAP = 13
 
 -- Height 0 sizes the atlas to the line, as the game's own inline icons do.
+-- Addons cannot open a browser (LaunchURL is restricted), so the site is shown in the link color only.
 local CREDIT = "Made with |A:delves-scenario-heart-icon:0:0|a for Darq Side of the Moon (" .. LINK_FONT_COLOR:WrapTextInColorCode("www.darqside.org") .. ")"
 
 local function AddText(frame, font)
@@ -63,7 +64,6 @@ local function CreateAboutPage()
     hint:SetText(ABOUT_HINT)
 
     -- Anchored to the page, not to the chain above, so it stays at the bottom whatever the specs list.
-    -- Addons cannot open a browser (LaunchURL is restricted), so the site is shown in the link color only.
     local credit = AddText(frame, "GameFontHighlight")
     credit:SetPoint("BOTTOMLEFT", PAGE_INSET, 16)
     credit:SetText(CREDIT)

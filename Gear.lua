@@ -299,7 +299,6 @@ local function HasWork(place)
     return HasRecords() or putOnRequested or AnyZoneKindActive(place)
 end
 
--- A mount kind takes part only while mounted, a zone kind only while active.
 local function TakesPart(kind, record, mounted, place)
     if kind.zone then
         return ZoneKindActive(kind, place)

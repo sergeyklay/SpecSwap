@@ -90,7 +90,6 @@ local function FirstCandidateWhere(matches)
     end
 end
 
--- A kind with tiers takes the first item of its best tier that is in the bags.
 local function FirstCandidate(kind)
     if not kind.tiers then
         return FirstCandidateWhere(function(info) return MatchesKind(kind, info.itemID, info.hyperlink) end)

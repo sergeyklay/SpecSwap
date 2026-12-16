@@ -26,68 +26,68 @@ local EQUIP_LOCATION_SLOTS = {
     INVTYPE_FEET = { [8] = true },
 }
 
--- The UiMap table of the wago.tools DB2 export for product wowf, build 1.60.1.71427, as mapID, parentMapID, and mapType. Dungeons have no UiMap in Forever, so a test that needs a child map adds one to game.uiMaps.
+-- The UiMap table of the wago.tools DB2 export for product wowf, build 1.60.1.71427, as mapID, name, parentMapID, and mapType. Dungeons have no UiMap in Forever, so a test that needs a child map adds one to game.uiMaps.
 local UI_MAPS = {
-    [947] = { mapID = 947, parentMapID = 0, mapType = 1 }, -- Azeroth
-    [1411] = { mapID = 1411, parentMapID = 1414, mapType = 3 }, -- Durotar
-    [1412] = { mapID = 1412, parentMapID = 1414, mapType = 3 }, -- Mulgore
-    [1413] = { mapID = 1413, parentMapID = 1414, mapType = 3 }, -- The Barrens
-    [1414] = { mapID = 1414, parentMapID = 947, mapType = 2 }, -- Kalimdor
-    [1415] = { mapID = 1415, parentMapID = 947, mapType = 2 }, -- Eastern Kingdoms
-    [1416] = { mapID = 1416, parentMapID = 1415, mapType = 3 }, -- Alterac Mountains
-    [1417] = { mapID = 1417, parentMapID = 1415, mapType = 3 }, -- Arathi Highlands
-    [1418] = { mapID = 1418, parentMapID = 1415, mapType = 3 }, -- Badlands
-    [1419] = { mapID = 1419, parentMapID = 1415, mapType = 3 }, -- Blasted Lands
-    [1420] = { mapID = 1420, parentMapID = 1415, mapType = 3 }, -- Tirisfal Glades
-    [1421] = { mapID = 1421, parentMapID = 1415, mapType = 3 }, -- Silverpine Forest
-    [1422] = { mapID = 1422, parentMapID = 1415, mapType = 3 }, -- Western Plaguelands
-    [1423] = { mapID = 1423, parentMapID = 1415, mapType = 3 }, -- Eastern Plaguelands
-    [1424] = { mapID = 1424, parentMapID = 1415, mapType = 3 }, -- Hillsbrad Foothills
-    [1425] = { mapID = 1425, parentMapID = 1415, mapType = 3 }, -- The Hinterlands
-    [1426] = { mapID = 1426, parentMapID = 1415, mapType = 3 }, -- Dun Morogh
-    [1427] = { mapID = 1427, parentMapID = 1415, mapType = 3 }, -- Searing Gorge
-    [1428] = { mapID = 1428, parentMapID = 1415, mapType = 3 }, -- Burning Steppes
-    [1429] = { mapID = 1429, parentMapID = 1415, mapType = 3 }, -- Elwynn Forest
-    [1430] = { mapID = 1430, parentMapID = 1415, mapType = 3 }, -- Deadwind Pass
-    [1431] = { mapID = 1431, parentMapID = 1415, mapType = 3 }, -- Duskwood
-    [1432] = { mapID = 1432, parentMapID = 1415, mapType = 3 }, -- Loch Modan
-    [1433] = { mapID = 1433, parentMapID = 1415, mapType = 3 }, -- Redridge Mountains
-    [1434] = { mapID = 1434, parentMapID = 1415, mapType = 3 }, -- Stranglethorn Vale
-    [1435] = { mapID = 1435, parentMapID = 1415, mapType = 3 }, -- Swamp of Sorrows
-    [1436] = { mapID = 1436, parentMapID = 1415, mapType = 3 }, -- Westfall
-    [1437] = { mapID = 1437, parentMapID = 1415, mapType = 3 }, -- Wetlands
-    [1438] = { mapID = 1438, parentMapID = 1414, mapType = 3 }, -- Teldrassil
-    [1439] = { mapID = 1439, parentMapID = 1414, mapType = 3 }, -- Darkshore
-    [1440] = { mapID = 1440, parentMapID = 1414, mapType = 3 }, -- Ashenvale
-    [1441] = { mapID = 1441, parentMapID = 1414, mapType = 3 }, -- Thousand Needles
-    [1442] = { mapID = 1442, parentMapID = 1414, mapType = 3 }, -- Stonetalon Mountains
-    [1443] = { mapID = 1443, parentMapID = 1414, mapType = 3 }, -- Desolace
-    [1444] = { mapID = 1444, parentMapID = 1414, mapType = 3 }, -- Feralas
-    [1445] = { mapID = 1445, parentMapID = 1414, mapType = 3 }, -- Dustwallow Marsh
-    [1446] = { mapID = 1446, parentMapID = 1414, mapType = 3 }, -- Tanaris
-    [1447] = { mapID = 1447, parentMapID = 1414, mapType = 3 }, -- Azshara
-    [1448] = { mapID = 1448, parentMapID = 1414, mapType = 3 }, -- Felwood
-    [1449] = { mapID = 1449, parentMapID = 1414, mapType = 3 }, -- Un'Goro Crater
-    [1450] = { mapID = 1450, parentMapID = 1414, mapType = 3 }, -- Moonglade
-    [1451] = { mapID = 1451, parentMapID = 1414, mapType = 3 }, -- Silithus
-    [1452] = { mapID = 1452, parentMapID = 1414, mapType = 3 }, -- Winterspring
-    [1453] = { mapID = 1453, parentMapID = 1415, mapType = 3 }, -- Stormwind City
-    [1454] = { mapID = 1454, parentMapID = 1414, mapType = 3 }, -- Orgrimmar
-    [1455] = { mapID = 1455, parentMapID = 1415, mapType = 3 }, -- Ironforge
-    [1456] = { mapID = 1456, parentMapID = 1414, mapType = 3 }, -- Thunder Bluff
-    [1457] = { mapID = 1457, parentMapID = 1414, mapType = 3 }, -- Darnassus
-    [1458] = { mapID = 1458, parentMapID = 1415, mapType = 3 }, -- Undercity
-    [1459] = { mapID = 1459, parentMapID = 1424, mapType = 6 }, -- Alterac Valley
-    [1460] = { mapID = 1460, parentMapID = 1413, mapType = 6 }, -- Warsong Gulch
-    [1461] = { mapID = 1461, parentMapID = 1417, mapType = 6 }, -- Arathi Basin
-    [1463] = { mapID = 1463, parentMapID = 0, mapType = 2 }, -- Eastern Kingdoms
-    [1464] = { mapID = 1464, parentMapID = 0, mapType = 2 }, -- Kalimdor
-    [2482] = { mapID = 2482, parentMapID = 1414, mapType = 3 }, -- Mount Hyjal
-    [2521] = { mapID = 2521, parentMapID = 947, mapType = 3 }, -- Zephras Isle
-    [2524] = { mapID = 2524, parentMapID = 1414, mapType = 6 }, -- Darkspear Islands
-    [2548] = { mapID = 2548, parentMapID = 1415, mapType = 3 }, -- Riverglades
-    [2652] = { mapID = 2652, parentMapID = 1414, mapType = 3 }, -- Shen'dralas
-    [2665] = { mapID = 2665, parentMapID = 0, mapType = 3 }, -- Zephras Isle
+    [947] = { mapID = 947, name = "Azeroth", parentMapID = 0, mapType = 1 },
+    [1411] = { mapID = 1411, name = "Durotar", parentMapID = 1414, mapType = 3 },
+    [1412] = { mapID = 1412, name = "Mulgore", parentMapID = 1414, mapType = 3 },
+    [1413] = { mapID = 1413, name = "The Barrens", parentMapID = 1414, mapType = 3 },
+    [1414] = { mapID = 1414, name = "Kalimdor", parentMapID = 947, mapType = 2 },
+    [1415] = { mapID = 1415, name = "Eastern Kingdoms", parentMapID = 947, mapType = 2 },
+    [1416] = { mapID = 1416, name = "Alterac Mountains", parentMapID = 1415, mapType = 3 },
+    [1417] = { mapID = 1417, name = "Arathi Highlands", parentMapID = 1415, mapType = 3 },
+    [1418] = { mapID = 1418, name = "Badlands", parentMapID = 1415, mapType = 3 },
+    [1419] = { mapID = 1419, name = "Blasted Lands", parentMapID = 1415, mapType = 3 },
+    [1420] = { mapID = 1420, name = "Tirisfal Glades", parentMapID = 1415, mapType = 3 },
+    [1421] = { mapID = 1421, name = "Silverpine Forest", parentMapID = 1415, mapType = 3 },
+    [1422] = { mapID = 1422, name = "Western Plaguelands", parentMapID = 1415, mapType = 3 },
+    [1423] = { mapID = 1423, name = "Eastern Plaguelands", parentMapID = 1415, mapType = 3 },
+    [1424] = { mapID = 1424, name = "Hillsbrad Foothills", parentMapID = 1415, mapType = 3 },
+    [1425] = { mapID = 1425, name = "The Hinterlands", parentMapID = 1415, mapType = 3 },
+    [1426] = { mapID = 1426, name = "Dun Morogh", parentMapID = 1415, mapType = 3 },
+    [1427] = { mapID = 1427, name = "Searing Gorge", parentMapID = 1415, mapType = 3 },
+    [1428] = { mapID = 1428, name = "Burning Steppes", parentMapID = 1415, mapType = 3 },
+    [1429] = { mapID = 1429, name = "Elwynn Forest", parentMapID = 1415, mapType = 3 },
+    [1430] = { mapID = 1430, name = "Deadwind Pass", parentMapID = 1415, mapType = 3 },
+    [1431] = { mapID = 1431, name = "Duskwood", parentMapID = 1415, mapType = 3 },
+    [1432] = { mapID = 1432, name = "Loch Modan", parentMapID = 1415, mapType = 3 },
+    [1433] = { mapID = 1433, name = "Redridge Mountains", parentMapID = 1415, mapType = 3 },
+    [1434] = { mapID = 1434, name = "Stranglethorn Vale", parentMapID = 1415, mapType = 3 },
+    [1435] = { mapID = 1435, name = "Swamp of Sorrows", parentMapID = 1415, mapType = 3 },
+    [1436] = { mapID = 1436, name = "Westfall", parentMapID = 1415, mapType = 3 },
+    [1437] = { mapID = 1437, name = "Wetlands", parentMapID = 1415, mapType = 3 },
+    [1438] = { mapID = 1438, name = "Teldrassil", parentMapID = 1414, mapType = 3 },
+    [1439] = { mapID = 1439, name = "Darkshore", parentMapID = 1414, mapType = 3 },
+    [1440] = { mapID = 1440, name = "Ashenvale", parentMapID = 1414, mapType = 3 },
+    [1441] = { mapID = 1441, name = "Thousand Needles", parentMapID = 1414, mapType = 3 },
+    [1442] = { mapID = 1442, name = "Stonetalon Mountains", parentMapID = 1414, mapType = 3 },
+    [1443] = { mapID = 1443, name = "Desolace", parentMapID = 1414, mapType = 3 },
+    [1444] = { mapID = 1444, name = "Feralas", parentMapID = 1414, mapType = 3 },
+    [1445] = { mapID = 1445, name = "Dustwallow Marsh", parentMapID = 1414, mapType = 3 },
+    [1446] = { mapID = 1446, name = "Tanaris", parentMapID = 1414, mapType = 3 },
+    [1447] = { mapID = 1447, name = "Azshara", parentMapID = 1414, mapType = 3 },
+    [1448] = { mapID = 1448, name = "Felwood", parentMapID = 1414, mapType = 3 },
+    [1449] = { mapID = 1449, name = "Un'Goro Crater", parentMapID = 1414, mapType = 3 },
+    [1450] = { mapID = 1450, name = "Moonglade", parentMapID = 1414, mapType = 3 },
+    [1451] = { mapID = 1451, name = "Silithus", parentMapID = 1414, mapType = 3 },
+    [1452] = { mapID = 1452, name = "Winterspring", parentMapID = 1414, mapType = 3 },
+    [1453] = { mapID = 1453, name = "Stormwind City", parentMapID = 1415, mapType = 3 },
+    [1454] = { mapID = 1454, name = "Orgrimmar", parentMapID = 1414, mapType = 3 },
+    [1455] = { mapID = 1455, name = "Ironforge", parentMapID = 1415, mapType = 3 },
+    [1456] = { mapID = 1456, name = "Thunder Bluff", parentMapID = 1414, mapType = 3 },
+    [1457] = { mapID = 1457, name = "Darnassus", parentMapID = 1414, mapType = 3 },
+    [1458] = { mapID = 1458, name = "Undercity", parentMapID = 1415, mapType = 3 },
+    [1459] = { mapID = 1459, name = "Alterac Valley", parentMapID = 1424, mapType = 6 },
+    [1460] = { mapID = 1460, name = "Warsong Gulch", parentMapID = 1413, mapType = 6 },
+    [1461] = { mapID = 1461, name = "Arathi Basin", parentMapID = 1417, mapType = 6 },
+    [1463] = { mapID = 1463, name = "Eastern Kingdoms", parentMapID = 0, mapType = 2 },
+    [1464] = { mapID = 1464, name = "Kalimdor", parentMapID = 0, mapType = 2 },
+    [2482] = { mapID = 2482, name = "Mount Hyjal", parentMapID = 1414, mapType = 3 },
+    [2521] = { mapID = 2521, name = "Zephras Isle", parentMapID = 947, mapType = 3 },
+    [2524] = { mapID = 2524, name = "Darkspear Islands", parentMapID = 1414, mapType = 6 },
+    [2548] = { mapID = 2548, name = "Riverglades", parentMapID = 1415, mapType = 3 },
+    [2652] = { mapID = 2652, name = "Shen'dralas", parentMapID = 1414, mapType = 3 },
+    [2665] = { mapID = 2665, name = "Zephras Isle", parentMapID = 0, mapType = 3 },
 }
 
 -- AreaTable names of build 1.60.1.71427 for the subzones of the area groups, and the one a test reads in another zone.

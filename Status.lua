@@ -32,7 +32,6 @@ local STATUS_FEATURES = {
     { key = "forestSlot", label = FOREST_TRINKET_NAME, valueLabels = SLOT_LABELS },
 }
 
---- Returns what the spec changes, in display order.
 local function SpecChanges(specKey)
     local changes = {}
     for _, feature in ipairs(STATUS_FEATURES) do

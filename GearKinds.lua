@@ -72,7 +72,6 @@ local MOUNT_KINDS = {
 
 local FOREST_TRINKET_IDS = { 270225, 270276 }
 
--- The seal and forest rows are stored per spec.
 local function ActiveSpecChoice(rowKey)
     local specKey = SPEC_KEYS[ActiveGroup()]
     return specKey and ns.db.profile[rowKey][specKey]

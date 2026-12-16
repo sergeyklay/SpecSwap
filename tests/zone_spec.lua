@@ -148,7 +148,6 @@ local function FireEveryTrigger(game)
     game.Wait(5)
 end
 
--- The cursor calls a player's own drag makes.
 local function PutByHand(slot, bagSlot)
     ClearCursor()
     C_Container.PickupContainerItem(0, bagSlot)
@@ -1838,7 +1837,6 @@ describe("V-19 the invariant", function()
         return orders
     end
 
-    -- Closes the order the way a player would: the cast ends, the fight ends, the player dismounts.
     local function Play(game, order, variant, place)
         local steps = {
             mount = function() game.Mount() end,
@@ -1865,21 +1863,25 @@ describe("V-19 the invariant", function()
                 game.Fire("UNIT_SPELLCAST_STOP", "player")
             end,
         }
+        local function FinishLikeAPlayer()
+            if game.casting then
+                steps.switchEnd()
+            end
+            if game.inCombat then
+                steps.combatEnd()
+            end
+            if game.mounted then
+                steps.dismount()
+            end
+        end
+
         local entered, left = false, false
         for _, event in ipairs(order) do
             steps[event]()
             entered = entered or event == "enter"
             left = left or event == "leave"
         end
-        if game.casting then
-            steps.switchEnd()
-        end
-        if game.inCombat then
-            steps.combatEnd()
-        end
-        if game.mounted then
-            steps.dismount()
-        end
+        FinishLikeAPlayer()
         return entered and not left
     end
 
