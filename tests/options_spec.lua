@@ -4,6 +4,8 @@ local function LoggedIn(profile, profiles, extra)
     local game = Wow.Load({
         profiles = profiles,
         cvars = extra and extra.cvars,
+        class = extra and extra.class,
+        faction = extra and extra.faction,
         sets = { [3] = { name = "resto" }, [5] = { name = "Feral" }, [7] = { name = "PvP" } },
         layouts = { "Heal", "Cat" },
         profile = profile or {},
@@ -39,10 +41,13 @@ describe("the options page", function()
             "Show minimap button", "Show in AddOns menu",
             "Action Bars", "Don't add spells to action bars",
             "Mount", "Wear riding gloves and boots", "Carrot on a Stick",
+            "Zone Trinkets", "Argent Dawn trinket",
             "Primary Spec",
             "Equipment set", "Edit Mode layout", "Cooldown Manager", "Personal Resource Display",
+            "Royal Seal of Eldre'Thalas", "Cleansed Vilebranch Icon",
             "Secondary Spec",
             "Equipment set", "Edit Mode layout", "Cooldown Manager", "Personal Resource Display",
+            "Royal Seal of Eldre'Thalas", "Cleansed Vilebranch Icon",
             "Active spec",
         }, rows)
     end)
@@ -126,7 +131,7 @@ describe("the About page", function()
         "Getting started",
         "1. Save an equipment set for each spec in the Equipment Manager.",
         "2. Optional: save a second layout in Edit Mode.",
-        "3. Optional: keep Carrot on a Stick and riding gloves and boots in your bags.",
+        "3. Optional: keep Carrot on a Stick, riding gloves and boots, and your zone trinkets in your bags.",
         "4. On the SpecSwap: Forever page, pick a set and a layout for each spec, and your mount gear.",
         "Then just change spec. Left-click the minimap button or type /ssf swap.",
     }
@@ -192,6 +197,23 @@ describe("the About page", function()
 
         assert.are.same({ "Primary Spec (active)", "Nothing to swap.", "Secondary Spec", "Nothing to swap." },
             SpecLines(lines))
+    end)
+
+    it("keeps the credit line at the bottom, with the site in the link color", function()
+        local game = LoggedIn()
+        local _, page = game.ShowAbout()
+
+        local credit
+        for _, text in ipairs(page.fontStrings) do
+            if text.text and text.text:find("Darq Side of the Moon", 1, true) then
+                credit = text
+            end
+        end
+        assert.are.equal(
+            "Made with |A:delves-scenario-heart-icon:0:0|a for Darq Side of the Moon (<link>www.darqside.org</link>)",
+            credit.text)
+        assert.are.equal("BOTTOMLEFT", credit.points[1].point)
+        assert.is_nil(credit.points[1].relative)
     end)
 end)
 
@@ -635,8 +657,8 @@ describe("the Don't add spells to action bars checkbox", function()
 end)
 
 describe("the Mount section", function()
-    local CARROT_TOOLTIP = "When you mount, the addon puts on Carrot on a Stick from your bags in place of the trinket in this slot. When you dismount, your trinket goes back on. In combat, this waits until the fight is over."
-    local RIDING_TOOLTIP = "When you mount, the addon puts on gloves with Riding Skill and boots with Mithril Spurs from your bags. When you dismount, your own gloves and boots go back on. In combat, this waits until the fight is over."
+    local CARROT_TOOLTIP = "Automatically put on Carrot on a Stick from your bags while you ride, in place of the trinket in this slot. Your trinket goes back on when you dismount, unless a zone trinket takes this slot. In combat, the swap waits until the fight is over."
+    local RIDING_TOOLTIP = "Automatically put on gloves with Riding Skill and boots with Mithril Spurs from your bags while you ride. Your own gloves and boots go back on when you dismount. In combat, the swap waits until the fight is over."
 
     local function CarrotDropdown(game)
         return game.settings.SpecSwapForever_carrotSlot
@@ -721,5 +743,130 @@ describe("the Mount section", function()
 
         assert.are.equal("C", game.Worn(13))
         assert.are.same({}, game.slotChanges)
+    end)
+end)
+
+describe("V-15 the Zone Trinkets section", function()
+    local DAWN_TOOLTIP = "Automatically put on Seal of the Dawn, Rune of the Dawn or the Argent Dawn Commission from your bags in the Plaguelands, Stratholme and Scholomance, in place of the trinket in this slot. Your trinket goes back on when you leave, unless another zone trinket takes this slot. In combat, the swap waits until the fight is over."
+
+    local function DawnDropdown(game)
+        return game.settings.SpecSwapForever_dawnSlot
+    end
+
+    it("names the Argent Dawn row and defaults it to Don't use", function()
+        local game = LoggedIn()
+
+        assert.are.equal("Argent Dawn trinket", DawnDropdown(game).name)
+        assert.are.equal("", DawnDropdown(game).default)
+        assert.are.equal("", DawnDropdown(game):GetValue())
+    end)
+
+    it("lists the options in order", function()
+        local game = LoggedIn()
+
+        assert.are.same({ "Don't use", "First trinket slot", "Second trinket slot" },
+            game.OptionLabels(DawnDropdown(game)))
+    end)
+
+    it("shows the tooltip", function()
+        local game = LoggedIn()
+
+        assert.are.equal(DAWN_TOOLTIP, DawnDropdown(game).tooltip)
+    end)
+
+    it("stores the choice in the profile and forgets it for Don't use", function()
+        local game = LoggedIn()
+
+        DawnDropdown(game):SetValue("second")
+        assert.are.equal("second", game.db.profile.dawnSlot)
+        assert.are.equal("second", DawnDropdown(game):GetValue())
+        DawnDropdown(game):SetValue("")
+
+        assert.is_nil(game.db.profile.dawnSlot)
+    end)
+end)
+
+describe("V-15 the seal and forest rows", function()
+    local function SealTooltip(place)
+        return "Automatically put on your Royal Seal of Eldre'Thalas from your bags " .. place
+            .. ", where its bonus works, in place of the trinket in this slot. Your trinket goes back on when you leave, unless another zone trinket takes this slot. In combat, the swap waits until the fight is over."
+    end
+
+    local function ForestTooltip(name)
+        return "Automatically put on " .. name
+            .. " from your bags in forests and grasslands, such as Hyjal Summit, where its bonus is tripled, in place of the trinket in this slot. Your trinket goes back on when you leave, unless another zone trinket takes this slot. In combat, the swap waits until the fight is over."
+    end
+
+    it("shows a Druid the Zone Trinkets rows and the two new rows of each spec", function()
+        local game = LoggedIn(nil, nil, { class = "DRUID" })
+
+        assert.are.same({
+            "Interface",
+            "Show minimap button", "Show in AddOns menu",
+            "Action Bars", "Don't add spells to action bars",
+            "Mount", "Wear riding gloves and boots", "Carrot on a Stick",
+            "Zone Trinkets", "Argent Dawn trinket",
+            "Primary Spec",
+            "Equipment set", "Edit Mode layout", "Cooldown Manager", "Personal Resource Display",
+            "Royal Seal of Eldre'Thalas", "Cleansed Vilebranch Icon",
+            "Secondary Spec",
+            "Equipment set", "Edit Mode layout", "Cooldown Manager", "Personal Resource Display",
+            "Royal Seal of Eldre'Thalas", "Cleansed Vilebranch Icon",
+            "Active spec",
+        }, game.ShownRows())
+    end)
+
+    it("hides the seal row from a class whose seal has no place bonus", function()
+        local game = LoggedIn(nil, nil, { class = "WARRIOR" })
+
+        for _, name in ipairs(game.ShownRows()) do
+            assert.are_not.equal("Royal Seal of Eldre'Thalas", name)
+        end
+        assert.is_nil(game.Setting("primary", "sealSlot").tooltip)
+    end)
+
+    it("labels the forest row with the item of the faction", function()
+        local horde = LoggedIn(nil, nil, { faction = "Horde" })
+
+        assert.are.equal("Jewel of the Guard Captain", horde.Setting("primary", "forestSlot").name)
+        assert.are.equal(ForestTooltip("Jewel of the Guard Captain"), horde.Setting("primary", "forestSlot").tooltip)
+        Wow.Unload()
+        local alliance = LoggedIn(nil, nil, { faction = "Alliance" })
+
+        assert.are.equal("Cleansed Vilebranch Icon", alliance.Setting("secondary", "forestSlot").name)
+        assert.are.equal(ForestTooltip("Cleansed Vilebranch Icon"), alliance.Setting("secondary", "forestSlot").tooltip)
+    end)
+
+    for class, place in pairs({
+        PRIEST = "in caves and underground, such as Onyxia's Lair, The Barrow Deeps and Blackrock Depths",
+        PALADIN = "in haunted places, such as Stratholme, Scholomance and Dire Maul",
+        DRUID = "in forests and grasslands, such as Hyjal Summit and most of the outdoors",
+    }) do
+        it("gives the " .. class .. " seal row its own place in the tooltip", function()
+            local game = LoggedIn(nil, nil, { class = class })
+
+            assert.are.equal(SealTooltip(place), game.Setting("primary", "sealSlot").tooltip)
+        end)
+    end
+
+    it("stores each choice per spec and forgets it for Don't use", function()
+        local game = LoggedIn(nil, nil, { class = "PRIEST" })
+
+        game.Setting("primary", "sealSlot"):SetValue("second")
+        game.Setting("secondary", "forestSlot"):SetValue("first")
+
+        assert.are.same({ primary = "second" }, game.db.profile.sealSlot)
+        assert.are.same({ secondary = "first" }, game.db.profile.forestSlot)
+        game.Setting("primary", "sealSlot"):SetValue("")
+        assert.are.same({}, game.db.profile.sealSlot)
+        assert.are.equal("", game.Setting("primary", "sealSlot"):GetValue())
+        assert.are.equal("first", game.Setting("secondary", "forestSlot"):GetValue())
+    end)
+
+    it("lists the options in order", function()
+        local game = LoggedIn()
+
+        assert.are.same({ "Don't use", "First trinket slot", "Second trinket slot" },
+            game.OptionLabels(game.Setting("primary", "forestSlot")))
     end)
 end)

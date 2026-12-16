@@ -887,15 +887,53 @@ describe("the source of Core.lua", function()
         OnlyIn({ PutBack = true }, Callers("TakeOff"))
     end)
 
-    it("calls PutOn and PutBack only inside SettleMountGear", function()
-        OnlyIn({ SettleMountGear = true }, Callers("PutOn"))
-        OnlyIn({ SettleMountGear = true }, Callers("PutBack"))
+    it("calls PutOn and PutBack only inside SettleGear", function()
+        OnlyIn({ SettleGear = true }, Callers("PutOn"))
+        OnlyIn({ SettleGear = true }, Callers("PutBack"))
     end)
 
     it("registers UNIT_SPELLCAST_CHANNEL_STOP for the player only", function()
         local call = 'RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_STOP", "player")'
 
         assert.is_truthy(ReadCore():find(call, 1, true), call .. " is missing from Core.lua")
+    end)
+
+    it("V-20 registers the three zone events", function()
+        local source = ReadCore()
+
+        for _, event in ipairs({ "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA" }) do
+            local call = 'frame:RegisterEvent("' .. event .. '")'
+            assert.is_truthy(source:find(call, 1, true), call .. " is missing from Core.lua")
+        end
+    end)
+
+    it("V-20 reads no zone name from the game", function()
+        local source = ReadCore()
+
+        for _, name in ipairs({ "GetZoneText", "GetRealZoneText", "GetMinimapZoneText" }) do
+            assert.is_nil(source:find(name, 1, true), name .. " appears in Core.lua")
+        end
+    end)
+
+    it("V-20 holds no place name to compare a text with", function()
+        local source = ReadCore()
+
+        for _, name in ipairs({ "Plaguelands", "Stratholme", "Scholomance", "Ironforge", "Undercity", "Tirisfal",
+            "Hyjal", "Barrow Deeps", "Verdant Labyrinth", "Undergrove" }) do
+            assert.is_nil(source:find(name, 1, true), name .. " appears in Core.lua")
+        end
+    end)
+
+    it("V-20 keeps zoneRecords and zoneHolds in the character table", function()
+        for _, name in ipairs({ "zoneRecords", "zoneHolds" }) do
+            local matches = MatchesWithOwner(ReadCore(), "%f[%w_]" .. name .. "%f[^%w_]")
+            assert.is_true(#matches > 0)
+            for _, match in ipairs(matches) do
+                local inCharTable = match.line:find("ns.db.char." .. name, 1, true)
+                local isDefault = match.line:find("^%s+" .. name .. " = {},$")
+                assert.is_truthy(inCharTable or isDefault, match.line)
+            end
+        end
     end)
 
     it("never writes an equipment set or calls C_Item.EquipItemByName", function()

@@ -7,8 +7,18 @@ local TITLE = "SpecSwap: Forever"
 
 local DONT_CHANGE = ""
 
-local CARROT_TOOLTIP = "When you mount, the addon puts on Carrot on a Stick from your bags in place of the trinket in this slot. When you dismount, your trinket goes back on. In combat, this waits until the fight is over."
-local RIDING_TOOLTIP = "When you mount, the addon puts on gloves with Riding Skill and boots with Mithril Spurs from your bags. When you dismount, your own gloves and boots go back on. In combat, this waits until the fight is over."
+local CARROT_TOOLTIP = "Automatically put on Carrot on a Stick from your bags while you ride, in place of the trinket in this slot. Your trinket goes back on when you dismount, unless a zone trinket takes this slot. In combat, the swap waits until the fight is over."
+local RIDING_TOOLTIP = "Automatically put on gloves with Riding Skill and boots with Mithril Spurs from your bags while you ride. Your own gloves and boots go back on when you dismount. In combat, the swap waits until the fight is over."
+local DAWN_TOOLTIP = "Automatically put on Seal of the Dawn, Rune of the Dawn or the Argent Dawn Commission from your bags in the Plaguelands, Stratholme and Scholomance, in place of the trinket in this slot. Your trinket goes back on when you leave, unless another zone trinket takes this slot. In combat, the swap waits until the fight is over."
+
+local SEAL_PLACES = {
+    [18469] = "in caves and underground, such as Onyxia's Lair, The Barrow Deeps and Blackrock Depths",
+    [18472] = "in haunted places, such as Stratholme, Scholomance and Dire Maul",
+    [18470] = "in forests and grasslands, such as Hyjal Summit and most of the outdoors",
+}
+-- No tooltip for a class whose seal carries no place bonus: the row is hidden for it.
+local SEAL_TOOLTIP = ns.PLACE_SEAL_ID and ("Automatically put on your Royal Seal of Eldre'Thalas from your bags %s, where its bonus works, in place of the trinket in this slot. Your trinket goes back on when you leave, unless another zone trinket takes this slot. In combat, the swap waits until the fight is over."):format(SEAL_PLACES[ns.PLACE_SEAL_ID])
+local FOREST_TOOLTIP = ("Automatically put on %s from your bags in forests and grasslands, such as Hyjal Summit, where its bonus is tripled, in place of the trinket in this slot. Your trinket goes back on when you leave, unless another zone trinket takes this slot. In combat, the swap waits until the fight is over."):format(ns.FOREST_TRINKET_NAME)
 
 local SPECS = {
     { key = "primary", name = "Primary Spec" },
@@ -90,33 +100,33 @@ local function AddCheckbox(category, key, name, tooltip, default, GetValue, SetV
     Settings.CreateCheckbox(category, setting, tooltip)
 end
 
--- The setter stores the choice and changes no gear: the next mount uses it.
-local function AddCarrotDropdown(category)
+-- The setter stores the choice and changes no gear: the next trigger uses it.
+local function AddSlotDropdown(category, variable, name, tooltip, getStored, store)
     local function GetValue()
-        return ns.db.profile.carrotSlot or DONT_CHANGE
+        return getStored() or DONT_CHANGE
     end
 
     local function SetValue(value)
-        ns.db.profile.carrotSlot = value ~= DONT_CHANGE and value or nil
+        store(value ~= DONT_CHANGE and value or nil)
     end
 
     local function GetOptions()
         local container = Settings.CreateControlTextContainer()
         container:Add(DONT_CHANGE, "Don't use")
-        container:Add("first", "First trinket slot")
-        container:Add("second", "Second trinket slot")
+        container:Add("first", ns.SLOT_LABELS.first)
+        container:Add("second", ns.SLOT_LABELS.second)
         return container:GetData()
     end
 
-    local setting = Settings.RegisterProxySetting(category, addonName .. "_carrotSlot",
-        Settings.VarType.String, "Carrot on a Stick", DONT_CHANGE, GetValue, SetValue)
-    Settings.CreateDropdown(category, setting, GetOptions, CARROT_TOOLTIP)
+    local setting = Settings.RegisterProxySetting(category, variable, Settings.VarType.String,
+        name, DONT_CHANGE, GetValue, SetValue)
+    return Settings.CreateDropdown(category, setting, GetOptions, tooltip)
 end
 
 local ABOUT_STEPS = {
     "1. Save an equipment set for each spec in the Equipment Manager.",
     "2. Optional: save a second layout in Edit Mode.",
-    "3. Optional: keep Carrot on a Stick and riding gloves and boots in your bags.",
+    "3. Optional: keep Carrot on a Stick, riding gloves and boots, and your zone trinkets in your bags.",
     "4. On the " .. TITLE .. " page, pick a set and a layout for each spec, and your mount gear.",
 }
 local ABOUT_HINT = "Then just change spec. Left-click the minimap button or type /ssf swap."
@@ -129,6 +139,9 @@ local LINE_GAP = 8
 local PARAGRAPH_GAP = 16
 -- A section header is 45 high with its 16-point title at y=-16, which leaves 13 below it.
 local HEADER_GAP = 13
+
+-- Height 0 sizes the atlas to the line, as the game's own inline icons do.
+local CREDIT = "Made with |A:delves-scenario-heart-icon:0:0|a for Darq Side of the Moon (" .. LINK_FONT_COLOR:WrapTextInColorCode("www.darqside.org") .. ")"
 
 local function AddText(frame, font)
     local text = frame:CreateFontString(nil, "ARTWORK", font)
@@ -166,6 +179,12 @@ local function CreateAboutPage()
     end
     local hint = AddText(frame, "GameFontHighlight")
     hint:SetText(ABOUT_HINT)
+
+    -- Anchored to the page, not to the chain above, so it stays at the bottom whatever the specs list.
+    -- Addons cannot open a browser (LaunchURL is restricted), so the site is shown in the link color only.
+    local credit = AddText(frame, "GameFontHighlight")
+    credit:SetPoint("BOTTOMLEFT", PAGE_INSET, 16)
+    credit:SetText(CREDIT)
 
     local specBlocks = {}
     for index, spec in ipairs(SPECS) do
@@ -246,18 +265,34 @@ function ns.SetupOptions()
     AddCheckbox(category, "ridingGear", "Wear riding gloves and boots", RIDING_TOOLTIP,
         false, function() return ns.db.profile.ridingGear end,
         function(value) ns.db.profile.ridingGear = value end)
-    AddCarrotDropdown(category)
+    AddSlotDropdown(category, addonName .. "_carrotSlot", "Carrot on a Stick", CARROT_TOOLTIP,
+        function() return ns.db.profile.carrotSlot end,
+        function(value) ns.db.profile.carrotSlot = value end)
+
+    layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Zone Trinkets"))
+    AddSlotDropdown(category, addonName .. "_dawnSlot", "Argent Dawn trinket", DAWN_TOOLTIP,
+        function() return ns.db.profile.dawnSlot end,
+        function(value) ns.db.profile.dawnSlot = value end)
 
     for _, spec in ipairs(SPECS) do
         layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(spec.name))
         for _, feature in ipairs(FEATURES) do
             AddDropdown(category, spec, feature)
         end
+        local sealRow = AddSlotDropdown(category, ("%s_%s_sealSlot"):format(addonName, spec.key),
+            "Royal Seal of Eldre'Thalas", SEAL_TOOLTIP,
+            function() return ns.db.profile.sealSlot[spec.key] end,
+            function(value) ns.db.profile.sealSlot[spec.key] = value end)
+        sealRow:AddShownPredicate(function() return ns.PLACE_SEAL_ID ~= nil end)
+        AddSlotDropdown(category, ("%s_%s_forestSlot"):format(addonName, spec.key),
+            ns.FOREST_TRINKET_NAME, FOREST_TOOLTIP,
+            function() return ns.db.profile.forestSlot[spec.key] end,
+            function(value) ns.db.profile.forestSlot[spec.key] = value end)
     end
 
     local addSearchTags = true
     layout:AddInitializer(CreateSettingsButtonInitializer("Active spec", "Apply Now",
-        function() ns.Apply(ns.ActiveGroup(), true) end,
+        ns.ApplyNow,
         "Applies the settings of the spec you are in, including its equipment set. Same as /ssf apply.",
         addSearchTags))
 
