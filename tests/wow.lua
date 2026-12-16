@@ -121,6 +121,7 @@ function Wow.Load(options)
         group = options.group or 1,
         inCombat = false,
         casting = false,
+        channeling = false,
         editModeActive = false,
         useEquipmentSetResult = true,
         cvars = {
@@ -185,6 +186,11 @@ function Wow.Load(options)
             return "Hearthstone"
         end
     end
+    UnitChannelInfo = function()
+        if game.channeling then
+            return "Fishing"
+        end
+    end
     C_Timer = { After = function(_, callback) callback() end }
     C_CVar = {
         GetCVar = function(name) return game.cvars[name] end,
@@ -242,7 +248,7 @@ function Wow.Load(options)
         return slots ~= nil and slots[slot] == true
     end
 
-    -- Armor changes are refused in combat, and a change during a cast ends the cast. A bag move touches neither.
+    -- Armor changes are refused in combat and during a channel (the game answers the put-back in a channel with "You can't do that right now."), and a change during a cast ends the cast. A bag move touches none of these.
     local function Complete(change)
         local wornSlots = {}
         for _, location in ipairs({ change.a, change.b }) do
@@ -251,6 +257,10 @@ function Wow.Load(options)
             end
         end
         if #wornSlots > 0 and game.inCombat then
+            game.refusedSwaps = game.refusedSwaps + 1
+            return {}
+        end
+        if #wornSlots > 0 and game.channeling then
             game.refusedSwaps = game.refusedSwaps + 1
             return {}
         end
