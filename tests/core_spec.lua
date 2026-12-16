@@ -892,6 +892,12 @@ describe("the source of Core.lua", function()
         OnlyIn({ SettleMountGear = true }, Callers("PutBack"))
     end)
 
+    it("registers UNIT_SPELLCAST_CHANNEL_STOP for the player only", function()
+        local call = 'RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_STOP", "player")'
+
+        assert.is_truthy(ReadCore():find(call, 1, true), call .. " is missing from Core.lua")
+    end)
+
     it("never writes an equipment set or calls C_Item.EquipItemByName", function()
         local source = ReadCore()
 

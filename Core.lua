@@ -158,10 +158,10 @@ local retryOnBagUpdate = false
 -- Bag contents are not reliable before the first BAG_UPDATE_DELAYED.
 local bagsSeen = false
 
--- Armor and trinkets cannot change in combat, and a change during a cast would interrupt it.
+-- Armor and trinkets cannot change in combat. A change waits for a cast or a channel to end, so it never lands on a spell in progress.
 local function IsBlocked()
     return (InCombatLockdown() or UnitAffectingCombat("player") or UnitCastingInfo("player")
-        or UnitIsDeadOrGhost("player")) and true or false
+        or UnitChannelInfo("player") or UnitIsDeadOrGhost("player")) and true or false
 end
 
 -- A taxi flight counts as not mounted, so the player's own gear is back on during it.
@@ -745,6 +745,7 @@ frame:RegisterEvent("PLAYER_CONTROL_GAINED")
 frame:RegisterEvent("ITEM_UNLOCKED")
 frame:RegisterEvent("BAG_UPDATE_DELAYED")
 frame:RegisterUnitEvent("UNIT_SPELLCAST_STOP", "player")
+frame:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_STOP", "player")
 frame:SetScript("OnEvent", function(self, event, ...)
     if event == "ADDON_LOADED" then
         if ... ~= addonName then
@@ -812,7 +813,8 @@ frame:SetScript("OnEvent", function(self, event, ...)
         -- The game can report a cast that dismounted the player a frame later.
         C_Timer.After(0, SettleMountGear)
     elseif event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST"
-        or event == "PLAYER_CONTROL_LOST" or event == "PLAYER_CONTROL_GAINED" then
+        or event == "PLAYER_CONTROL_LOST" or event == "PLAYER_CONTROL_GAINED"
+        or event == "UNIT_SPELLCAST_CHANNEL_STOP" then
         C_Timer.After(0, SettleMountGear)
     elseif event == "ITEM_UNLOCKED" then
         if retryOnItemUnlocked then

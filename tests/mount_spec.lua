@@ -463,6 +463,22 @@ describe("combat", function()
     end)
 end)
 
+describe("the fake client during a channel", function()
+    it("refuses a swap made through the cursor and moves nothing", function()
+        local game = LoggedIn()
+        game.channeling = true
+
+        ClearCursor()
+        C_Container.PickupContainerItem(0, 1)
+        PickupInventoryItem(13)
+
+        assert.are.equal("T1", game.Worn(13))
+        assert.are.equal("C", game.BagGUID(0, 1))
+        assert.are.equal(1, game.refusedSwaps)
+        assert.are.same({}, game.slotChanges)
+    end)
+end)
+
 describe("a cast", function()
     it("holds the put-back until the cast ends", function()
         local game = LoggedIn()
@@ -477,6 +493,85 @@ describe("a cast", function()
         assert.are.equal(ORIGINAL_WORN, WornLine(game))
         assert.are.equal(0, game.castsInterrupted)
     end)
+end)
+
+describe("a channel", function()
+    local CHANNEL_STOP = "UNIT_SPELLCAST_CHANNEL_STOP"
+    local CAST_STOP = "UNIT_SPELLCAST_STOP"
+    local PUT_BACKS = 3
+
+    local function DismountedInChannel(options)
+        local game = LoggedIn(options)
+        game.Mount()
+        game.CompleteSwaps()
+        local changes = #game.slotChanges
+        game.channeling = true
+        game.Dismount()
+        return game, changes
+    end
+
+    local function EndChannel(game)
+        game.channeling = false
+        game.Fire(CHANNEL_STOP, "player")
+    end
+
+    -- The fake runs timers at once and the channel is set before the dismount, so this tests the gate with the channel already reported, not the order of the game's events.
+    it("holds the put-back until the channel ends", function()
+        local game, changes = DismountedInChannel()
+
+        assert.are.equal(MOUNTED_WORN, WornLine(game))
+        assert.are.equal(changes, #game.slotChanges)
+        assert.are.equal(0, game.refusedSwaps)
+        assert.are.same({}, game.printed)
+        EndChannel(game)
+
+        assert.are.equal(ORIGINAL_WORN, WornLine(game))
+        assert.are.equal(ORIGINAL_BAG, BagLine(game))
+        SettleMountGearAgain(game)
+        assert.are.equal("", RecordKinds(game))
+        assert.are.equal(0, game.refusedSwaps)
+        assert.are.same({}, game.printed)
+    end)
+
+    it("changes no slot on triggers inside the channel, and restores when it ends", function()
+        local game, changes = DismountedInChannel()
+
+        game.Fire(CHANNEL_STOP, "player")
+        game.Fire("PLAYER_ALIVE")
+
+        assert.are.equal(MOUNTED_WORN, WornLine(game))
+        assert.are.equal(changes, #game.slotChanges)
+        assert.are.equal(0, game.refusedSwaps)
+        EndChannel(game)
+
+        assert.are.equal(ORIGINAL_WORN, WornLine(game))
+    end)
+
+    -- The first case, with the channel's end as the only event, fixes the number of requests; the other orders must send no more.
+    local END_EVENTS = {
+        { name = CHANNEL_STOP .. " alone", events = { CHANNEL_STOP } },
+        { name = CAST_STOP .. " then " .. CHANNEL_STOP, events = { CAST_STOP, CHANNEL_STOP } },
+        { name = CHANNEL_STOP .. " then " .. CAST_STOP, events = { CHANNEL_STOP, CAST_STOP } },
+    }
+
+    for _, case in ipairs(END_EVENTS) do
+        it("sends each put-back once when the channel ends with " .. case.name, function()
+            local game = DismountedInChannel({ deferSwaps = true })
+            assert.are.equal(0, #game.pendingSwaps)
+            game.channeling = false
+
+            for _, event in ipairs(case.events) do
+                game.Fire(event, "player")
+            end
+            assert.are.equal(PUT_BACKS, #game.pendingSwaps)
+            game.CompleteSwaps()
+
+            assert.are.equal(ORIGINAL_WORN, WornLine(game))
+            SettleMountGearAgain(game)
+            assert.are.equal("", RecordKinds(game))
+            assert.are.same({}, game.printed)
+        end)
+    end
 end)
 
 describe("death", function()
