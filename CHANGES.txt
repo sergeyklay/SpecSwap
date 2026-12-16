@@ -1,5 +1,7 @@
 Unreleased
 
+1.8.0 (2026-12-16)
+
 - A Zone Trinkets section in the options wears Seal of the Dawn, Rune of the Dawn or the Argent Dawn Commission from your bags in the Plaguelands, Stratholme and Scholomance, and puts your own trinket back when you leave.
 - Priests, Paladins and Druids can choose for each spec to wear Royal Seal of Eldre'Thalas from their bags where its bonus works: underground for Priests, in haunted places for Paladins, and in forests and grasslands for Druids.
 - Each spec can wear Jewel of the Guard Captain or Cleansed Vilebranch Icon from your bags in forests and grasslands, where its bonus is tripled.
