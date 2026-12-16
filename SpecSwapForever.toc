@@ -18,5 +18,21 @@
 ## Category-zhTW: 裝備
 
 embeds.xml
-Core.lua
+Addon.lua
+CVars.lua
+Specs.lua
+Database.lua
+Layouts.lua
+Location.lua
+GearKinds.lua
+Inventory.lua
+Gear.lua
+EquipmentSets.lua
+ActionBars.lua
+SpecSettings.lua
+Status.lua
+Launcher.lua
+About.lua
 Options.lua
+Commands.lua
+Events.lua

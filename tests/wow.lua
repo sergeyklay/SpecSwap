@@ -1,5 +1,5 @@
--- Load(options) runs Core.lua and Options.lua in a fresh fake client and
--- returns its state.
+-- Load(options) runs the Lua files that SpecSwapForever.toc lists in a fresh
+-- fake client and returns its state.
 
 local Wow = {}
 
@@ -103,7 +103,7 @@ local AREA_NAMES = {
 
 local DEFAULT_PLACE = { instanceType = "none", instanceID = 1, uiMapID = 1411, subzone = "" }
 
--- Compiled once per run: a client loads the same two files again and again.
+-- Compiled once per run: a client loads the same .toc files again and again.
 local chunks = {}
 
 local function Chunk(file)
@@ -197,6 +197,17 @@ local function ReadTocField(field)
     end
 end
 
+function Wow.AddonFiles()
+    local files = {}
+    for line in io.lines("SpecSwapForever.toc") do
+        local file = line:match("^%s*([^#%s].-)%s*$")
+        if file and file:match("%.lua$") then
+            files[#files + 1] = file
+        end
+    end
+    return files
+end
+
 function Wow.Load(options)
     options = options or {}
     local game = {
@@ -220,6 +231,7 @@ function Wow.Load(options)
         usedSets = {},
         activatedLayouts = {},
         registered = {},
+        registeredUnits = {},
         registryCallbacks = {},
         optionsPage = {},
         subcategories = {},
@@ -630,7 +642,7 @@ function Wow.Load(options)
         return region
     end
 
-    -- Core.lua creates the event frame first; later frames are option pages.
+    -- Events.lua creates the event frame first; later frames are option pages.
     local frame
     CreateFrame = function()
         if frame then
@@ -657,8 +669,14 @@ function Wow.Load(options)
         end
         frame = {
             RegisterEvent = function(_, event) game.registered[event] = true end,
-            RegisterUnitEvent = function(_, event) game.registered[event] = true end,
-            UnregisterEvent = function(_, event) game.registered[event] = nil end,
+            RegisterUnitEvent = function(_, event, unit)
+                game.registered[event] = true
+                game.registeredUnits[event] = unit
+            end,
+            UnregisterEvent = function(_, event)
+                game.registered[event] = nil
+                game.registeredUnits[event] = nil
+            end,
             SetScript = function(self, _, script) self.script = script end,
         }
         return frame
@@ -924,8 +942,9 @@ function Wow.Load(options)
     end
 
     game.ns = {}
-    Chunk("Core.lua")(ADDON_NAME, game.ns)
-    Chunk("Options.lua")(ADDON_NAME, game.ns)
+    for _, file in ipairs(Wow.AddonFiles()) do
+        Chunk(file)(ADDON_NAME, game.ns)
+    end
 
     function game.Fire(event, ...)
         if game.registered[event] then
