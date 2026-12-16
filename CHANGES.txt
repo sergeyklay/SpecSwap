@@ -1,5 +1,7 @@
 Unreleased
 
+1.7.0 (2026-12-16)
+
 - An About page under SpecSwap: Forever in the options shows how to get started and what each spec changes, and marks an equipment set or layout that no longer exists.
 - When Fishing or another channeled spell dismounts you, your own items go back on as soon as the channel ends, where before the mount gear stayed on.
 
