@@ -1,5 +1,7 @@
 Unreleased
 
+1.8.1 (2026-12-25)
+
 - A zone trinket now goes back on over your equipment set's trinket when you switch spec, type `/ssf apply`, or click Apply Now in a place where it works. Before, it could stay in your bags until you left.
 
 1.8.0 (2026-12-16)
