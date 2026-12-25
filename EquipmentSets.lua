@@ -3,6 +3,8 @@ local _, ns = ...
 local Print = ns.Addon.Print
 local SPEC_KEYS = ns.Specs.SPEC_KEYS
 local ReleaseSlotsTakenBySet = ns.Gear.ReleaseSlotsTakenBySet
+local AwaitSetSwap = ns.Gear.AwaitSetSwap
+local EndSetSwap = ns.Gear.EndSetSwap
 
 local requestedSet
 
@@ -49,9 +51,11 @@ local function EquipSet(setName)
     ReleaseSlotsTakenBySet(setID)
     -- EQUIPMENT_SWAP_FINISHED can fire inside UseEquipmentSet.
     requestedSet = { id = setID, name = setName, itemsMissing = itemsMissing }
+    AwaitSetSwap()
     if not C_EquipmentSet.UseEquipmentSet(setID) then
         requestedSet = nil
         Print(('equipment set "%s" could not be equipped.'):format(setName))
+        EndSetSwap()
     end
 end
 
@@ -65,6 +69,7 @@ local function OnEquipmentSwapFinished(completed, setID)
     if not completed and not request.itemsMissing then
         Print(('equipment set "%s" could not be equipped completely.'):format(request.name))
     end
+    EndSetSwap()
 end
 
 -- The profile keeps set names so it can be shared between characters. Each
