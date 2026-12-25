@@ -249,6 +249,8 @@ function Wow.Load(options)
         onTaxi = false,
         dead = options.dead or false,
         deferSwaps = options.deferSwaps or false,
+        lateSetSwaps = options.lateSetSwaps or false,
+        queuedSetSwaps = {},
         cursor = nil,
         locks = {},
         pendingSwaps = {},
@@ -396,9 +398,12 @@ function Wow.Load(options)
         return wornSlots
     end
 
-    local function Request(a, b)
-        local change = { a = a, b = b }
+    local function Request(a, b, swap)
+        local change = { a = a, b = b, swap = swap }
         if game.deferSwaps then
+            if swap then
+                swap.waiting = swap.waiting + 1
+            end
             game.locks[Key(a)] = true
             game.locks[Key(b)] = true
             table.insert(game.pendingSwaps, change)
@@ -580,7 +585,7 @@ function Wow.Load(options)
         end
     end
 
-    local function WearSetItems(set)
+    local function WearSetItems(set, swap)
         local slots = {}
         for slot in pairs(set.items) do
             table.insert(slots, slot)
@@ -591,7 +596,7 @@ function Wow.Load(options)
             local worn = game.worn[slot]
             local from = not (worn and worn.guid == item.guid) and FindItem(item)
             if from and not game.locks[Key(from)] and not IsWornLocked(slot) then
-                Request(from, { worn = slot })
+                Request(from, { worn = slot }, swap)
             end
         end
     end
@@ -607,6 +612,18 @@ function Wow.Load(options)
             end
         end
         return true
+    end
+
+    local function ReportSwapEnd(swap)
+        game.Fire("EQUIPMENT_SWAP_FINISHED", SetIsEquipped(swap.set), swap.setID)
+    end
+
+    local function StartSetSwap(setID)
+        local swap = { setID = setID, set = game.sets[setID], waiting = 0 }
+        WearSetItems(swap.set, swap)
+        if swap.waiting == 0 then
+            ReportSwapEnd(swap)
+        end
     end
 
     C_AddOns = {
@@ -716,7 +733,11 @@ function Wow.Load(options)
             table.insert(game.usedSets, setID)
             local set = game.sets[setID]
             if game.useEquipmentSetResult and set and set.items then
-                WearSetItems(set)
+                if game.lateSetSwaps then
+                    table.insert(game.queuedSetSwaps, setID)
+                else
+                    StartSetSwap(setID)
+                end
             end
             return game.useEquipmentSetResult
         end,
@@ -1027,6 +1048,14 @@ function Wow.Load(options)
         game.Fire("BAG_UPDATE_DELAYED")
     end
 
+    function game.StartSetSwaps()
+        local queue = game.queuedSetSwaps
+        game.queuedSetSwaps = {}
+        for _, setID in ipairs(queue) do
+            StartSetSwap(setID)
+        end
+    end
+
     -- Completes the changes pending now, or with refuse leaves everything in
     -- place. The locks hold while the equipment events fire.
     function game.CompleteSwaps(refuse)
@@ -1049,6 +1078,15 @@ function Wow.Load(options)
         end
         for _ in ipairs(batch) do
             game.Fire("ITEM_UNLOCKED")
+        end
+        for _, change in ipairs(batch) do
+            local swap = change.swap
+            if swap then
+                swap.waiting = swap.waiting - 1
+                if swap.waiting == 0 then
+                    ReportSwapEnd(swap)
+                end
+            end
         end
     end
 

@@ -20,9 +20,13 @@ local function RecordsOf(kind)
     return kind.zone and ns.db.char.zoneRecords or ns.db.char.mountRecords
 end
 
+local SET_SWAP_WAIT_SECONDS = 5
+
 local putOnRequested = false
 -- Set from the moment a set swap starts until a settle finds nothing in flight, so the gear the set takes off is not read as the player's own change.
 local setSwapPending = false
+-- Managed gear waits while a set swap the addon requested is unfinished, so no run sees the set's swap half done.
+local awaitedSetSwap
 local retryOnItemUnlocked = false
 local retryOnBagUpdate = false
 -- Bag contents are not reliable before the first BAG_UPDATE_DELAYED.
@@ -311,6 +315,9 @@ local function SettleGear()
     if not ns.db then
         return
     end
+    if awaitedSetSwap ~= nil then
+        return
+    end
     local place = NeedsPlace() and CurrentPlace() or nil
     if place then
         ReleaseHolds(place)
@@ -382,6 +389,24 @@ local function BeginSetSwap()
     setSwapPending = true
 end
 
+local function AwaitSetSwap()
+    local request = {}
+    awaitedSetSwap = request
+    -- The game may never report the swap's end, and managed gear must not wait forever.
+    C_Timer.After(SET_SWAP_WAIT_SECONDS, function()
+        if awaitedSetSwap == request then
+            awaitedSetSwap = nil
+            SettleGear()
+        end
+    end)
+end
+
+local function EndSetSwap()
+    awaitedSetSwap = nil
+    setSwapPending = true
+    C_Timer.After(0, SettleGear)
+end
+
 local function SettleNextFrame()
     C_Timer.After(0, SettleGear)
 end
@@ -420,6 +445,8 @@ ns.Gear = {
     SettleNextFrame = SettleNextFrame,
     ReleaseSlotsTakenBySet = ReleaseSlotsTakenBySet,
     BeginSetSwap = BeginSetSwap,
+    AwaitSetSwap = AwaitSetSwap,
+    EndSetSwap = EndSetSwap,
     OnEnteringWorld = OnEnteringWorld,
     OnMountChanged = OnMountChanged,
     OnItemUnlocked = OnItemUnlocked,

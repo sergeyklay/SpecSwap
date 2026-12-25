@@ -20,6 +20,7 @@ local TRINKET, HAND, FEET = "INVTYPE_TRINKET", "INVTYPE_HAND", "INVTYPE_FEET"
 local T1 = Gear("T1", 1001, TRINKET)
 local T2 = Gear("T2", 1002, TRINKET)
 local T3 = Gear("T3", 1003, TRINKET)
+local T4 = Gear("T4", 1004, TRINKET)
 local T5 = Gear("T5", 1005, TRINKET)
 local C = Gear("C", 11122, TRINKET, { name = "Carrot on a Stick" })
 local SD = Gear("SD", 13209, TRINKET, { name = "Seal of the Dawn" })
@@ -48,6 +49,7 @@ local WESTERN = { uiMapID = 1422 }
 local EASTERN = { uiMapID = 1423 }
 local IRONFORGE = { uiMapID = 1455 }
 local STRATHOLME = { instanceType = "party", instanceID = 329 }
+local SCHOLOMANCE = { instanceType = "party", instanceID = 289 }
 local HYJAL = { instanceType = "raid", instanceID = 2981 }
 local BARROW = { instanceType = "raid", instanceID = 3052 }
 
@@ -72,6 +74,7 @@ local function NewClient(options)
         mounted = options.mounted,
         dead = options.dead,
         deferSwaps = options.deferSwaps,
+        lateSetSwaps = options.lateSetSwaps,
         bagsLoaded = options.bagsLoaded,
         class = options.class,
         faction = options.faction,
@@ -152,6 +155,14 @@ local function PutByHand(slot, bagSlot)
     ClearCursor()
     C_Container.PickupContainerItem(0, bagSlot)
     PickupInventoryItem(slot)
+end
+
+local function CastSwitch(game)
+    game.casting = true
+    game.SwitchSpec(2)
+    game.casting = false
+    game.slotChanges = {}
+    game.Fire("UNIT_SPELLCAST_STOP", "player")
 end
 
 local function Reloaded(game)
@@ -1882,15 +1893,19 @@ describe("V-19 the invariant", function()
             left = left or event == "leave"
         end
         FinishLikeAPlayer()
+        if game.lateSetSwaps then
+            game.StartSetSwaps()
+        end
         return entered and not left
     end
 
-    local function Run(setup, profile, case, order, variant)
+    local function Run(setup, profile, case, order, variant, timing)
         local game = LoggedIn({
             profile = profile,
             class = setup.class,
             bags = setup.bags,
             sets = { [7] = { name = "B", items = case.items, ignored = case.ignored } },
+            lateSetSwaps = timing == "late",
         })
         game.Fire("BAG_UPDATE_DELAYED")
         local stays = Play(game, order, variant, setup.place)
@@ -1926,10 +1941,10 @@ describe("V-19 the invariant", function()
     -- With every row off, the worn gear depends on the order and the set alone, so the many setups share one answer.
     local offLines = {}
 
-    local function OffLine(setup, off, case, order, variant, label)
-        local key = case.name .. "|" .. variant .. "|" .. label
+    local function OffLine(setup, off, case, order, variant, label, timing)
+        local key = case.name .. "|" .. variant .. "|" .. timing .. "|" .. label
         if not offLines[key] then
-            offLines[key] = WornLine((Run(setup, off, case, order, variant)), SLOTS)
+            offLines[key] = WornLine((Run(setup, off, case, order, variant, timing)), SLOTS)
         end
         return offLines[key]
     end
@@ -1979,11 +1994,21 @@ describe("V-19 the invariant", function()
         },
     }
 
+    -- A run without a switch has no set swap to wait for.
+    local VARIANT_TIMINGS = {
+        { "none", "default" },
+        { "staying", "default" },
+        { "staying", "late" },
+        { "dismounting", "default" },
+        { "dismounting", "late" },
+    }
+
     for _, setup in ipairs(SETUPS) do
         for _, case in ipairs(SET_B_CASES) do
-            for _, variant in ipairs({ "none", "staying", "dismounting" }) do
-                it(("wears what it would with every row off, for every order, with %s, set B listing %s, switch: %s")
-                    :format(setup.name, case.name, variant), function()
+            for _, run in ipairs(VARIANT_TIMINGS) do
+                local variant, timing = run[1], run[2]
+                it(("wears what it would with every row off, for every order, with %s, set B listing %s, "
+                    .. "switch: %s, timing: %s"):format(setup.name, case.name, variant, timing), function()
                     local orders = OrdersOf(variant)
                     assert.is_true(#orders > 0)
                     local on = ProfileOf(MOUNT_ROWS)
@@ -1994,9 +2019,9 @@ describe("V-19 the invariant", function()
                     local broken, stayed = {}, 0
                     for _, order in ipairs(orders) do
                         local label = table.concat(order, " > ")
-                        local onGame, stays, wornAtEnd = Run(setup, on, case, order, variant)
+                        local onGame, stays, wornAtEnd = Run(setup, on, case, order, variant, timing)
                         stayed = stayed + (stays and 1 or 0)
-                        local offLine = OffLine(setup, off, case, order, variant, label)
+                        local offLine = OffLine(setup, off, case, order, variant, label, timing)
                         if WornLine(onGame, SLOTS) ~= offLine then
                             broken[#broken + 1] = ("%s: on %s, off %s"):format(label, WornLine(onGame, SLOTS), offLine)
                         elseif stays and wornAtEnd ~= setup.expected then
@@ -2015,4 +2040,450 @@ describe("V-19 the invariant", function()
             end
         end
     end
+end)
+
+describe("V-22 a spec switch whose set swap starts after the call", function()
+    local SET_B = { [7] = { name = "B", items = { [13] = T3, [14] = T5 } } }
+
+    local function InScholomanceWithAC()
+        local game = LoggedIn({
+            profile = { dawnSlot = "first", equipmentSet = { secondary = "B" } },
+            sets = SET_B,
+            bags = Bags(AC, T3, T5),
+            lateSetSwaps = true,
+        })
+        game.GoTo(WESTERN)
+        game.GoTo(SCHOLOMANCE)
+        return game
+    end
+
+    it("keeps AC on over the set's trinket when AC was worn", function()
+        local game = InScholomanceWithAC()
+        assert.are.equal("AC", game.Worn(13))
+
+        CastSwitch(game)
+
+        assert.are.equal("AC", game.Worn(13))
+        assert.are.same({ 7 }, game.queuedSetSwaps)
+
+        game.StartSetSwaps()
+        FireEveryTrigger(game)
+
+        assert.are.equal("AC", game.Worn(13))
+        assert.are.equal("T5", game.Worn(14))
+        assert.are.equal("", HoldKinds(game))
+
+        game.GoTo(DUROTAR)
+        assert.are.equal("T3", game.Worn(13))
+        AssertQuiet(game)
+    end)
+
+    it("puts AC on over the set's trinket when AC was held", function()
+        local game = InScholomanceWithAC()
+        PutByHand(13, 2)
+        FireEveryTrigger(game)
+        assert.are.equal("dawn", HoldKinds(game))
+
+        CastSwitch(game)
+
+        assert.are.same({ 7 }, game.queuedSetSwaps)
+
+        game.StartSetSwaps()
+        FireEveryTrigger(game)
+
+        assert.are.equal("AC", game.Worn(13))
+        assert.are.equal("T5", game.Worn(14))
+        assert.are.equal("", HoldKinds(game))
+
+        game.GoTo(DUROTAR)
+        assert.are.equal("T3", game.Worn(13))
+        AssertQuiet(game)
+    end)
+end)
+
+local MATRIX_ROWS = {
+    { kind = "dawn", item = AC, class = "WARRIOR", key = "dawnSlot" },
+    { kind = "seal", item = RSL, class = "PALADIN", key = "sealSlot", perSpec = true },
+    { kind = "forest", item = JG, class = "WARRIOR", key = "forestSlot", perSpec = true },
+}
+
+local MATRIX_STATES = { "worn", "in the bags", "held" }
+
+local MATRIX_SHAPES = {
+    { name = "both slots", items = { [13] = T3, [14] = T5 } },
+    { name = "the row slot", items = { [13] = T3 } },
+    { name = "13 ignored", items = { [14] = T5 }, ignored = { [13] = true } },
+}
+
+local MATRIX_PATHS = { "switch", "/ssf apply", "Apply Now" }
+
+local MATRIX_TIMINGS = { "default", "late" }
+
+local function RowSetting(game, row, specKey)
+    if row.perSpec then
+        return game.Setting(specKey, row.key)
+    end
+    return game.settings["SpecSwapForever_" .. row.key]
+end
+
+local function RowProfile(row)
+    return { [row.key] = row.perSpec and { primary = "first", secondary = "first" } or "first" }
+end
+
+local function ApplyNowButton(game)
+    for _, row in ipairs(game.optionsPage) do
+        if row.buttonText == "Apply Now" then
+            return row
+        end
+    end
+end
+
+-- Builds the state before the path runs, in Western Plaguelands where every row applies. The set of the spec being applied is B: spec 2's on a switch, spec 1's on the apply paths.
+local function Scenario(row, state, shape, timing, path, deferSwaps)
+    local specKey = path == "switch" and "secondary" or "primary"
+    local profile = { equipmentSet = { [specKey] = "B" } }
+    if state ~= "in the bags" then
+        for key, value in pairs(RowProfile(row)) do
+            profile[key] = value
+        end
+    end
+    local game = LoggedIn({
+        profile = profile,
+        sets = { [7] = { name = "B", items = shape.items, ignored = shape.ignored } },
+        bags = Bags(row.item, T3, T5, T4),
+        class = row.class,
+        deferSwaps = deferSwaps,
+        lateSetSwaps = timing == "late",
+    })
+    game.GoTo(WESTERN)
+    if deferSwaps then
+        game.CompleteSwaps()
+    end
+    if state == "held" then
+        PutByHand(13, 4)
+        game.Fire("ZONE_CHANGED")
+        assert.are.equal("T4", game.Worn(13))
+        assert.are.equal(row.kind, HoldKinds(game))
+    elseif state == "in the bags" then
+        RowSetting(game, row, specKey):SetValue("first")
+        assert.are.equal("T1", game.Worn(13))
+        assert.are.equal("", RecordKinds(game))
+    else
+        assert.are.equal(row.item.guid, game.Worn(13))
+    end
+    return game
+end
+
+local function RunPath(game, path)
+    if path == "switch" then
+        CastSwitch(game)
+        return
+    end
+    game.slotChanges = {}
+    if path == "/ssf apply" then
+        SlashCmdList.SPECSWAPFOREVER("apply")
+    else
+        ApplyNowButton(game).onClick()
+    end
+end
+
+local function EndSwap(game, timing)
+    if timing == "late" then
+        game.StartSetSwaps()
+    end
+end
+
+local function TrinketOf(shape, slot, otherwise)
+    local item = shape.items[slot]
+    return item and item.guid or otherwise
+end
+
+local function CaseName(row, state, shape, timing, path)
+    return ("%s row, %s, set listing %s, %s timing, %s"):format(row.kind, state, shape.name, timing, path)
+end
+
+local function ForEachCase(paths, body, timings)
+    for _, row in ipairs(MATRIX_ROWS) do
+        for _, state in ipairs(MATRIX_STATES) do
+            for _, shape in ipairs(MATRIX_SHAPES) do
+                for _, timing in ipairs(timings or MATRIX_TIMINGS) do
+                    for _, path in ipairs(paths) do
+                        body(row, state, shape, timing, path)
+                    end
+                end
+            end
+        end
+    end
+end
+
+local function AssertEnded(game, row, shape)
+    local line = WornLine(game)
+    assert.are.equal(row.item.guid, game.Worn(13), line)
+    assert.are.equal(TrinketOf(shape, 14, "T2"), game.Worn(14), line)
+    assert.are.equal("", HoldKinds(game))
+end
+
+local function BackAfterLeaving(state, shape)
+    return TrinketOf(shape, 13, state == "held" and "T4" or "T1")
+end
+
+describe("V-23 matrix", function()
+    ForEachCase(MATRIX_PATHS, function(row, state, shape, timing, path)
+        it("(a) and (b) end with the zone item over the set, each slot changed within bounds: "
+            .. CaseName(row, state, shape, timing, path), function()
+            local game = Scenario(row, state, shape, timing, path)
+
+            RunPath(game, path)
+            EndSwap(game, timing)
+
+            AssertEnded(game, row, shape)
+            assert.is_true(Changes(game, 13) <= 2, "slot 13 changed " .. Changes(game, 13) .. " times")
+            assert.is_true(Changes(game, 14) <= 1, "slot 14 changed " .. Changes(game, 14) .. " times")
+            AssertQuiet(game)
+        end)
+
+        it("(c) changes no slot and holds nothing at any trigger afterwards: "
+            .. CaseName(row, state, shape, timing, path), function()
+            local game = Scenario(row, state, shape, timing, path)
+            RunPath(game, path)
+            EndSwap(game, timing)
+            local ended = WornLine(game)
+            game.slotChanges = {}
+
+            FireEveryTrigger(game)
+
+            assert.are.same({}, game.slotChanges)
+            assert.are.equal(ended, WornLine(game))
+            assert.are.equal("", HoldKinds(game))
+            AssertQuiet(game)
+        end)
+
+        it("(d) puts the trinket the zone item replaced back in 13 in Durotar and leaves 14: "
+            .. CaseName(row, state, shape, timing, path), function()
+            local game = Scenario(row, state, shape, timing, path)
+            RunPath(game, path)
+            EndSwap(game, timing)
+            local in14 = game.Worn(14)
+
+            game.GoTo(DUROTAR)
+
+            assert.are.equal(BackAfterLeaving(state, shape), game.Worn(13), WornLine(game))
+            assert.are.equal(in14, game.Worn(14))
+            AssertQuiet(game)
+        end)
+    end)
+end)
+
+local LATE_ONLY = { "late" }
+
+describe("V-24 waiting for a late set swap", function()
+    local function FireEveryTriggerNow(game)
+        for _, event in ipairs(TRIGGERS) do
+            game.Fire(event, "player")
+        end
+        game.Fire("PLAYER_ENTERING_WORLD", false, false)
+    end
+
+    ForEachCase({ "switch", "/ssf apply" }, function(row, state, shape, timing, path)
+        it("changes no slot at any trigger before the swap starts: " .. CaseName(row, state, shape, timing, path),
+            function()
+            local game = Scenario(row, state, shape, timing, path)
+            RunPath(game, path)
+            local waiting = WornLine(game)
+            assert.are.same({ 7 }, game.queuedSetSwaps)
+
+            FireEveryTriggerNow(game)
+
+            assert.are.same({}, game.slotChanges)
+            assert.are.equal(waiting, WornLine(game))
+            AssertQuiet(game)
+        end)
+
+        it("leaves what V-23 (d) names when Durotar comes before the start: "
+            .. CaseName(row, state, shape, timing, path), function()
+            local game = Scenario(row, state, shape, timing, path)
+            RunPath(game, path)
+            local waiting = WornLine(game)
+
+            game.GoTo(DUROTAR)
+            assert.are.same({}, game.slotChanges)
+            assert.are.equal(waiting, WornLine(game))
+            game.StartSetSwaps()
+
+            assert.are.equal(BackAfterLeaving(state, shape), game.Worn(13), WornLine(game))
+            assert.are.equal(TrinketOf(shape, 14, "T2"), game.Worn(14), WornLine(game))
+            assert.are.equal("", HoldKinds(game))
+            game.Fire("ZONE_CHANGED")
+            assert.are.equal("", RecordKinds(game))
+            AssertQuiet(game)
+        end)
+    end, LATE_ONLY)
+end)
+
+describe("V-25 the fallback after a swap that never starts", function()
+    local function WaitsOutTheFallback(row, state, shape)
+        local game = Scenario(row, state, shape, "late", "switch")
+        RunPath(game, "switch")
+        local waiting = WornLine(game)
+
+        game.Wait(4)
+        assert.are.same({}, game.slotChanges)
+        assert.are.equal(waiting, WornLine(game))
+        game.Wait(1)
+
+        assert.are.equal(row.item.guid, game.Worn(13), WornLine(game))
+        if state == "worn" then
+            assert.are.same({}, game.slotChanges)
+        end
+        assert.are.equal("", HoldKinds(game))
+        return game
+    end
+
+    ForEachCase({ "switch" }, function(row, state, shape, timing, path)
+        it("waits out the fallback, then ends as V-23 (a) and (c): "
+            .. CaseName(row, state, shape, timing, path), function()
+            local game = WaitsOutTheFallback(row, state, shape)
+
+            game.StartSetSwaps()
+            AssertEnded(game, row, shape)
+            game.slotChanges = {}
+            FireEveryTrigger(game)
+
+            assert.are.same({}, game.slotChanges)
+            AssertEnded(game, row, shape)
+            AssertQuiet(game)
+        end)
+
+        it("then ends as V-23 (a) and (d): " .. CaseName(row, state, shape, timing, path), function()
+            local game = WaitsOutTheFallback(row, state, shape)
+
+            game.StartSetSwaps()
+            AssertEnded(game, row, shape)
+            local in14 = game.Worn(14)
+            game.GoTo(DUROTAR)
+
+            assert.are.equal(BackAfterLeaving(state, shape), game.Worn(13), WornLine(game))
+            assert.are.equal(in14, game.Worn(14))
+            AssertQuiet(game)
+        end)
+    end, LATE_ONLY)
+end)
+
+local function InScholomance(options)
+    local game = LoggedIn({
+        profile = { dawnSlot = "first", equipmentSet = { secondary = "B" } },
+        sets = { [7] = { name = "B", items = { [13] = T3, [14] = T5 } } },
+        bags = Bags(AC, T3, T5, T4),
+        deferSwaps = options.deferSwaps,
+        lateSetSwaps = options.lateSetSwaps,
+    })
+    for _, place in ipairs({ WESTERN, SCHOLOMANCE }) do
+        game.GoTo(place)
+        game.CompleteSwaps()
+    end
+    assert.are.equal("AC", game.Worn(13))
+    return game
+end
+
+local function RecordEvents(game)
+    local fired = {}
+    local fire = game.Fire
+    game.Fire = function(event, ...)
+        fired[#fired + 1] = event
+        return fire(event, ...)
+    end
+    return fired
+end
+
+local function LastIndexOf(events, wanted)
+    local last
+    for index, event in ipairs(events) do
+        if event == wanted then
+            last = index
+        end
+    end
+    return last
+end
+
+describe("V-26 a set swap whose moves wait", function()
+    for _, timing in ipairs(MATRIX_TIMINGS) do
+        it(("puts AC back over the set's trinket once the moves complete, %s timing"):format(timing), function()
+            local game = InScholomance({ deferSwaps = true, lateSetSwaps = timing == "late" })
+
+            CastSwitch(game)
+            if timing == "late" then
+                assert.are.same({}, game.pendingSwaps)
+                game.StartSetSwaps()
+            end
+
+            assert.is_true(#game.pendingSwaps > 0, "the set's moves should wait")
+            assert.are.equal("AC", game.Worn(13))
+            local fired = RecordEvents(game)
+            game.CompleteSwaps()
+            assert.are.equal("T3", game.Worn(13))
+            assert.are.equal(1, #game.pendingSwaps, "the run after the report puts AC on")
+            assert.is_true(LastIndexOf(fired, "ITEM_UNLOCKED") < LastIndexOf(fired, "EQUIPMENT_SWAP_FINISHED"))
+            game.CompleteSwaps()
+
+            assert.are.equal("AC", game.Worn(13))
+            assert.are.equal("T5", game.Worn(14))
+            assert.are.equal("", HoldKinds(game))
+            assert.are.same({}, game.pendingSwaps)
+            AssertQuiet(game)
+        end)
+    end
+end)
+
+describe("V-27 the player's change after the set swap", function()
+    it("keeps T4 in 13 and holds dawn, and Durotar leaves T4", function()
+        local game = InScholomance({ lateSetSwaps = true })
+        CastSwitch(game)
+        game.StartSetSwaps()
+        assert.are.equal("AC", game.Worn(13))
+        assert.are.equal("T4", game.BagGUID(0, 4))
+
+        PutByHand(13, 4)
+        FireEveryTrigger(game)
+
+        assert.are.equal("T4", game.Worn(13))
+        assert.are.equal("dawn", HoldKinds(game))
+        game.GoTo(DUROTAR)
+        assert.are.equal("T4", game.Worn(13))
+        AssertQuiet(game)
+    end)
+end)
+
+describe("V-29 a report that comes while the set's moves wait", function()
+    local function EarlyReport(game)
+        CastSwitch(game)
+        assert.is_true(#game.pendingSwaps > 0, "the set's moves should wait")
+        game.Fire("EQUIPMENT_SWAP_FINISHED", true, 7)
+    end
+
+    local function AssertAtEnd(game)
+        game.CompleteSwaps()
+        game.CompleteSwaps()
+        assert.are.equal("AC", game.Worn(13), WornLine(game))
+        assert.are.equal("T5", game.Worn(14), WornLine(game))
+        assert.are.equal("", HoldKinds(game))
+        assert.are.same({}, game.pendingSwaps)
+        AssertQuiet(game)
+    end
+
+    it("puts AC back when AC was worn", function()
+        local game = InScholomance({ deferSwaps = true })
+
+        EarlyReport(game)
+
+        AssertAtEnd(game)
+    end)
+
+    it("puts AC on when AC was in the bags", function()
+        local both = MATRIX_SHAPES[1]
+        local game = Scenario(MATRIX_ROWS[1], "in the bags", both, "default", "switch", true)
+
+        EarlyReport(game)
+
+        AssertAtEnd(game)
+    end)
 end)
