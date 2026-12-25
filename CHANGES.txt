@@ -1,5 +1,7 @@
 Unreleased
 
+- A zone trinket now goes back on over your equipment set's trinket when you switch spec, type `/ssf apply`, or click Apply Now in a place where it works. Before, it could stay in your bags until you left.
+
 1.8.0 (2026-12-16)
 
 - A Zone Trinkets section in the options wears Seal of the Dawn, Rune of the Dawn or the Argent Dawn Commission from your bags in the Plaguelands, Stratholme and Scholomance, and puts your own trinket back when you leave.
